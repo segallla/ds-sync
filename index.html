@@ -355,6 +355,8 @@ ul.topics{list-style:none;margin:0;padding:0}
 .topic-b{padding:0 12px 12px}
 .tl{font-size:.9rem;margin:3px 0}
 .tl b{color:var(--muted);font-weight:700}
+.tl-del{margin-inline-start:4px;padding:2px 8px;font-size:.75rem}
+.toast-undo{margin-inline-start:10px;background:transparent;border:0;color:inherit;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:0}
 form.upd{display:flex;gap:6px;margin-top:8px}
 form.upd input,.search input{flex:1;min-width:0;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px}
 .search input{width:100%}
@@ -446,7 +448,7 @@ if (!window.CSS) window.CSS = {};
 if (!CSS.escape) CSS.escape = function (s) { return String(s).replace(/[^a-zA-Z0-9_-]/g, function (c) { return '\\' + c; }); };
 var TOTAL_SEC = 15 * 60;
 var REFRESH_MS = 60000;
-var BUILD = '2026-11-30.1';
+var BUILD = '2026-11-30.2';
 
 var PEOPLE = { Dror: 'דרור', Shachar: 'שחר', Both: 'שנינו', Bot: 'אוטומציה' };
 var OWNER_OPTS = { Dror: 'דרור', Shachar: 'שחר', Both: 'שנינו' };
@@ -996,6 +998,7 @@ function taskRow(t, opts) {
    Users only see/edit the text above the marker; the block is kept on save. */
 var SRC_MARK = '⟦מקור⟧';
 var TODAY_MARK = '⟦היום⟧';
+var DEL_MARK = '⟦נמחק⟧';
 /* Snooze: a hidden line "⟦נדחה עד⟧ YYYY-MM-DD" above the source block. While that NY date is in the future the task
    is hidden from every list (tasks, Today, upcoming, badges, home brief); from that date on it is back by itself. */
 var SNOOZE_MARK = '⟦נדחה עד⟧';
@@ -1062,23 +1065,25 @@ function splitNotes(notes) {
   var i = notes.indexOf(SRC_MARK);
   var head = i < 0 ? notes : notes.slice(0, i);
   var block = i < 0 ? '' : notes.slice(i).replace(/^\s+/, '');
-  var today = null, user = [], snooze = '';
+  var today = null, user = [], snooze = '', deleted = [];
   head.split('\n').forEach(function (l) {
     var z = l.match(/^\s*⟦נדחה עד⟧\s*(\d{4}-\d{2}-\d{2})\s*$/);
     if (z) snooze = z[1];
     else if (/^\s*⟦היום⟧/.test(l)) { var p = parseTodayLine(l); if (p) today = p; }
+    else if (/^\s*⟦נמחק⟧\s+/.test(l)) { var raw = l.replace(/^\s*⟦נמחק⟧\s+/, '').trim(); if (raw) deleted.push(raw); }
     else user.push(l);
   });
-  return { user: user.join('\n').replace(/^\s+|\s+$/g, ''), today: today, block: block, snooze: snooze };
+  return { user: user.join('\n').replace(/^\s+|\s+$/g, ''), today: today, block: block, snooze: snooze, deleted: deleted };
 }
-function joinNotes(user, today, block, snooze) {
-  var parts = [];
+function joinNotes(user, today, block, snooze, deleted) {
+  var parts = [], del = (deleted || []).map(function (l) { return String(l || '').trim(); }).filter(Boolean);
   if (snooze) parts.push(SNOOZE_MARK + ' ' + snooze);
   if (today) {
     if (today.dismissed) parts.push(TODAY_MARK + ' לא ' + today.dismissed);
     else if (today.date) parts.push(TODAY_MARK + ' ' + today.date + (today.order > 0 ? ' ' + today.order : ''));
   }
   if (user) parts.push(user);
+  if (del.length) parts.push(del.map(function (l) { return (l.indexOf(DEL_MARK) === 0 ? l : DEL_MARK + ' ' + l); }).join('\n'));
   if (block) parts.push(String(block).replace(/^\s+/, ''));
   return parts.join('\n\n');
 }
@@ -1115,7 +1120,7 @@ function todayBoardHtml() {
 }
 function notesWithToday(t, meta) {
   var p = splitNotes(t && t.notes);
-  return joinNotes(p.user, meta, p.block, p.snooze);
+  return joinNotes(p.user, meta, p.block, p.snooze, p.deleted);
 }
 function applyTodayMeta(t, meta) {
   if (!t || guardTemp(t.id)) return;
@@ -1684,9 +1689,22 @@ function closeModal() {
   document.body.classList.remove('noscroll');
 }
 var toastTimer = null;
-function toast(msg, bad) {
-  var el = $('#toast'); el.textContent = msg; el.className = 'toast' + (bad ? ' bad' : ''); el.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.hidden = true; }, bad ? 5000 : 2500);
+function toast(msg, bad, undo) {
+  var el = $('#toast'), btn;
+  el.className = 'toast' + (bad ? ' bad' : '');
+  el.hidden = false;
+  el.textContent = '';
+  el.appendChild(document.createTextNode(msg));
+  if (undo && undo.fn) {
+    btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-undo';
+    btn.textContent = undo.label || 'בטל';
+    btn.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); el.hidden = true; undo.fn(); });
+    el.appendChild(document.createTextNode(' '));
+    el.appendChild(btn);
+  }
+  clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.hidden = true; }, undo ? 8000 : (bad ? 5000 : 2500));
 }
 function formData(f) {
   var o = {};
@@ -1729,7 +1747,7 @@ function openTaskModal(t, preset) {
     var ms = summaryByKey(d.meetingKey), parts = t ? splitNotes(t.notes) : { user: '', today: null, block: '' };
     var userNotes = String(d.notes || '').replace(/\s+$/, '');
     var patch = { title: d.title, owner: d.owner, assignee: d.assignee, dueDate: d.dueDate, status: d.status,
-      notes: joinNotes(userNotes, parts.today, parts.block, parts.snooze),
+      notes: joinNotes(userNotes, parts.today, parts.block, parts.snooze, parts.deleted),
       meetingKey: d.meetingKey, sourceMeetingDate: ms ? ms.date : (t && t.meetingKey === d.meetingKey ? t.sourceMeetingDate || '' : '') };
     if (t) {
       mutate('tasks', function () { var r = byId('tasks', t.id); if (r) Object.assign(r, patch, { updatedAt: nowStamp() }); },
@@ -1767,7 +1785,7 @@ function openAgendaModal(a) {
     '<div class="muted small">' + (a.source && a.source !== 'manual' ? 'מקור: ' + esc(SOURCE[a.source] || a.source) + (a.from ? ' · ' + esc(a.from) : '') + ' · ' : '') +
       'נוסף ע״י ' + esc(person(a.createdBy)) + '</div>';
   openModal('עריכת נושא', inner, function (d) {
-    var details = asp.block ? joinNotes(String(d.details || '').replace(/\s+$/, ''), asp.today, asp.block) : d.details;
+    var details = asp.block ? joinNotes(String(d.details || '').replace(/\s+$/, ''), asp.today, asp.block, asp.snooze, asp.deleted) : d.details;
     var patch = { title: d.title, date: d.date, minutes: d.minutes, details: details, link: d.link, status: d.status };
     mutate('agenda', function () { var r = byId('agenda', a.id); if (r) Object.assign(r, patch, { updatedAt: nowStamp() }); },
       'updateAgendaItem', Object.assign({ id: a.id }, patch));
@@ -1924,7 +1942,7 @@ var ACT = {
   },
   snoozeSet: function (d) {
     var t = byId('tasks', d.id), o = SNOOZE_OPTS[d.v]; if (!t || !o || guardTemp(t.id)) return;
-    var until = o[1](todayStr()), p = splitNotes(t.notes), notes = joinNotes(p.user, null, p.block, until); // also leaves Today
+    var until = o[1](todayStr()), p = splitNotes(t.notes), notes = joinNotes(p.user, null, p.block, until, p.deleted); // also leaves Today
     closeModal();
     mutate('tasks', function () { var r = byId('tasks', t.id); if (r) { r.notes = notes; r.updatedAt = nowStamp(); } },
       'updateTask', { id: t.id, notes: notes });
@@ -1932,7 +1950,7 @@ var ACT = {
   },
   unsnooze: function (d) {
     var t = byId('tasks', d.id); if (!t || guardTemp(t.id)) return;
-    var p = splitNotes(t.notes), notes = joinNotes(p.user, p.today, p.block, '');
+    var p = splitNotes(t.notes), notes = joinNotes(p.user, p.today, p.block, '', p.deleted);
     if (!$('#modal').hidden) closeModal();
     mutate('tasks', function () { var r = byId('tasks', t.id); if (r) { r.notes = notes; r.updatedAt = nowStamp(); } },
       'updateTask', { id: t.id, notes: notes });
@@ -2071,7 +2089,8 @@ function showKeyPrompt() {
        DD.MM HH:mm · דרור|שחר · <kind>[: text]
      kinds: עדכון, החלטה, רגע בהקלטה MM:SS, נדחה עד YYYY-MM-DD, להמשך עבודה, סיום הסנכרון והמשך על העסקה
    - personal state (draft text, which topic I am browsing, filters, "עודכנתי" / "הייתי") stays in localStorage.
-   Nothing here is a new record type; the hidden ⟦היום⟧ / ⟦נדחה עד⟧ / ⟦מקור⟧ parts of the notes are kept on every write. */
+   Nothing here is a new record type; the hidden ⟦היום⟧ / ⟦נדחה עד⟧ / ⟦מקור⟧ parts of the notes are kept on every write.
+   A deleted update stays in that same user-notes field as a hidden line "⟦נמחק⟧ <original line>", via updateTask / updateAgendaItem, so it can be undone. */
 var FIELD_MAX = 5000; // Code.gs str_() limit for notes / details; never let a write cut the source block
 var LIVE_POLL_MS = 10000, IDLE_POLL_MS = REFRESH_MS;
 var UPD_RE = /^(\d{2})\.(\d{2})(?: (\d{2}):(\d{2}))? · (דרור|שחר|אוטומציה) · ([^:]+?)(?:: ([\s\S]*))?$/;
@@ -2279,16 +2298,44 @@ function topicChange(T) {
 
 /* ---------- outbox: visible save state + retry + conflict repair ---------- */
 function saveOutbox() { lsSet('sync.outbox', S.outbox.filter(function (o) { return o.state !== 'done'; }).slice(-60)); }
+function joinField(coll, rec, user, p, snooze) {
+  var v = joinNotes(user, snooze ? null : p.today, p.block, coll === 'tasks' ? (snooze || p.snooze) : '', p.deleted);
+  if (v === rec[fieldOf(coll)]) return null;
+  if (v.length > FIELD_MAX) throw new Error('השדה מלא (מגבלת 5000 תווים בגיליון). אפשר לפתוח משימה חדשה לנושא.');
+  return v;
+}
 function withLine(coll, rec, line, snooze) {
-  var f = fieldOf(coll), p = splitNotes(rec[f]);
+  var p = splitNotes(rec[fieldOf(coll)]);
   // always rebuild with exactly one copy of the line (a retry after a lost response must not duplicate it)
   var kept = p.user.split('\n').filter(function (l) { return l.trim() !== line; }).join('\n').replace(/\s+$/, '');
   var user = (kept ? kept + '\n' : '') + line;
-  var today = snooze ? null : p.today;
-  var v = joinNotes(user, today, p.block, coll === 'tasks' ? (snooze || p.snooze) : '');
-  if (v === rec[f]) return null;
-  if (v.length > FIELD_MAX) throw new Error('השדה מלא (מגבלת 5000 תווים בגיליון). אפשר לפתוח משימה חדשה לנושא.');
-  return v;
+  p.deleted = (p.deleted || []).filter(function (l) { return l.trim() !== String(line).trim(); });
+  return joinField(coll, rec, user, p, snooze);
+}
+function withDeletedLine(coll, rec, line) {
+  var p = splitNotes(rec[fieldOf(coll)]), want = String(line || '').trim(), lines = p.user ? p.user.split('\n') : [], idx = -1, i, user;
+  if (!want) return null;
+  for (i = lines.length - 1; i >= 0; i--) if (lines[i].trim() === want) { idx = i; break; }
+  if (idx < 0) return null;
+  lines.splice(idx, 1);
+  user = lines.join('\n').replace(/^\s+|\s+$/g, '');
+  if ((p.deleted || []).indexOf(want) < 0) p.deleted = (p.deleted || []).concat([want]);
+  return joinField(coll, rec, user, p, '');
+}
+function withRestoredLine(coll, rec, line) {
+  var p = splitNotes(rec[fieldOf(coll)]), want = String(line || '').trim(), user, keptDel;
+  if (!want) return null;
+  keptDel = (p.deleted || []).filter(function (l) { return l.trim() !== want; });
+  if (keptDel.length === (p.deleted || []).length && p.user.split('\n').some(function (l) { return l.trim() === want; })) return null;
+  p.deleted = keptDel;
+  user = p.user.split('\n').filter(function (l) { return l.trim() && l.trim() !== want; }).join('\n').replace(/\s+$/, '');
+  user = (user ? user + '\n' : '') + want;
+  return joinField(coll, rec, user, p, '');
+}
+function applyOutboxVal(o, rec) {
+  if (o.op === 'del') return withDeletedLine(o.coll, rec, o.line);
+  if (o.op === 'undo') return withRestoredLine(o.coll, rec, o.line);
+  return withLine(o.coll, rec, o.line, o.snooze);
 }
 function postLine(coll, rec, line, extra) {
   extra = extra || {};
@@ -2303,7 +2350,7 @@ function sendOutbox(o) {
   if (!rec) { o.state = 'error'; o.err = 'הרשומה לא נמצאה'; saveOutbox(); renderAll(); return; }
   var val, f0 = fieldOf(o.coll), base = {};
   base[f0] = rec._srv && rec._srv[f0] != null ? rec._srv[f0] : rec[f0]; // the server value, not the local overlay
-  try { val = withLine(o.coll, base, o.line, o.snooze); } catch (e) { o.state = 'error'; o.err = errMsg(e); saveOutbox(); renderAll(); return; }
+  try { val = applyOutboxVal(o, base); } catch (e) { o.state = 'error'; o.err = errMsg(e); saveOutbox(); renderAll(); return; }
   if (val === null && !o.agendaDate) { o.state = 'saved'; o.savedAt = Date.now(); saveOutbox(); renderAll(); return; }
   if (!navigator.onLine) { o.state = 'pending'; o.err = 'אין חיבור'; saveOutbox(); renderAll(); return; }
   var patch = { id: o.id };
@@ -2329,13 +2376,17 @@ function reconcileOutbox() {
   S.outbox.forEach(function (o) {
     var rec = byId(o.coll, o.id);
     if (!rec) return;
-    var has = splitNotes(rec[fieldOf(o.coll)]).user.split('\n').some(function (l) { return l.trim() === o.line; });
+    var p0 = splitNotes(rec[fieldOf(o.coll)]), want = String(o.line || '').trim();
+    var has = p0.user.split('\n').some(function (l) { return l.trim() === want; });
+    var hasDel = (p0.deleted || []).some(function (l) { return l.trim() === want; });
+    var ok = o.op === 'del' ? hasDel : has;
+    if (o.op !== 'del' && o.op !== 'undo' && hasDel) { o.state = 'done'; return; } // the line was later deleted on purpose; do not write it back
     if (o.state === 'saved' || o.state === 'verified') {
-      if (has) { if (o.state !== 'verified') { o.state = 'verified'; o.verifiedAt = Date.now(); } }
+      if (ok) { if (o.state !== 'verified') { o.state = 'verified'; o.verifiedAt = Date.now(); } }
       else if (Date.now() - (o.savedAt || 0) > 4000) { repaired++; o.conflict = true; sendOutbox(o); }
     } else if (o.state === 'pending' || o.state === 'error') {
-      if (has) { o.state = 'verified'; o.verifiedAt = Date.now(); }
-      else { try { var f1 = fieldOf(o.coll); rec._srv = rec._srv || {}; if (rec._srv[f1] == null) rec._srv[f1] = rec[f1]; var v = withLine(o.coll, rec, o.line, o.snooze); if (v !== null) rec[f1] = v; } catch (e) {} } // show it, marked pending
+      if (ok) { o.state = 'verified'; o.verifiedAt = Date.now(); }
+      else { try { var f1 = fieldOf(o.coll); rec._srv = rec._srv || {}; if (rec._srv[f1] == null) rec._srv[f1] = rec[f1]; var v = applyOutboxVal(o, rec); if (v !== null) rec[f1] = v; } catch (e) {} } // show it, marked pending
     }
     if (o.state === 'verified' && Date.now() - o.verifiedAt > 60000) o.state = 'done';
   });
@@ -2381,8 +2432,12 @@ function topicRow(T, o) {
   })();
   var srcOpen = S.open['src:' + T.key];
   var mineChip = needsMe(t) ? '<span class="chip own-' + esc(S.me) + ' small">נדרש ממך</span>' : '';
+  var lastU = T.changes[0] && T.changes[0].u, lastRec = T.changes[0] && T.changes[0].rec, lastColl = T.changes[0] && T.changes[0].coll;
+  var delBtn = (lastU && lastU.raw && lastRec && lastRec.id && !isTmp(lastRec.id))
+    ? ' <button type="button" class="btn ghost sm tl-del" data-act="delNote" data-coll="' + esc(lastColl) + '" data-id="' + esc(lastRec.id) + '" data-line="' + esc(lastU.raw) + '" aria-label="מחיקת ההערה">מחיקה</button>'
+    : '';
   var lines = [
-    L.happened ? '<div class="tl"><b>מה קרה:</b> <span dir="auto">' + esc(L.happened) + '</span></div>' : '',
+    L.happened ? '<div class="tl"><b>מה קרה:</b> <span dir="auto">' + esc(L.happened) + '</span>' + delBtn + '</div>' : '',
     L.open ? '<div class="tl"><b>מה פתוח:</b> <span dir="auto">' + esc(L.open) + '</span></div>' : '',
     L.next ? '<div class="tl"><b>הצעד הבא:</b> ' + esc(L.next) + '</div>' : ''
   ].join('');
@@ -2400,6 +2455,7 @@ function topicRow(T, o) {
       '<div class="topic-acts">' +
         (src ? '<button type="button" class="btn ghost sm" data-act="srcToggle" data-v="' + esc(T.key) + '">' + (srcOpen ? 'הסתרת מקור' : 'מקור') + '</button>' : '') +
         '<button type="button" class="btn ghost sm" data-act="topicOpen" data-v="' + esc(T.key) + '">פתיחת העסקה</button>' +
+        (delBtn ? '<button type="button" class="btn ghost sm" data-act="delNote" data-coll="' + esc(lastColl) + '" data-id="' + esc(lastRec.id) + '" data-line="' + esc(lastU.raw) + '">מחיקת ההערה</button>' : '') +
         (!o.live && !S.seen[T.key + '|' + topicStamp(T)] ? '<button type="button" class="btn ghost sm" data-act="topicSeen" data-v="' + esc(T.key) + '">עודכנתי</button>' : '') +
         (!o.live && !T.agenda.length ? '<button type="button" class="btn ghost sm" data-act="topicToAgenda" data-v="' + esc(T.key) + '">להעלות לשיחה</button>' : '') +
       '</div>' +
@@ -2786,7 +2842,10 @@ function openTopicModal(T) {
     var x = r.rec, lines = recLines(r.coll, x).slice(-6).reverse();
     var src = r.coll === 'tasks' ? srcHtml(x) : '';
     return '<div class="trec"><div><span class="chip gray small">' + (r.coll === 'tasks' ? (x.status === 'done' ? 'משימה שהושלמה' : 'משימה') : 'סדר היום') + '</span> <b dir="auto">' + esc(cleanTitle(x.title)) + '</b></div>' +
-      (lines.length ? '<ul class="pc">' + lines.map(function (u) { return '<li dir="auto"><span class="muted small">' + esc(shortDate(u.date) + (u.time ? ' ' + u.time : '') + (u.who ? ' · ' + u.who : '')) + '</span> ' + esc((u.app ? u.kind + (u.text ? ': ' : '') : '') + u.text) + '</li>'; }).join('') + '</ul>' : '') +
+      (lines.length ? '<ul class="pc">' + lines.map(function (u) {
+        var del = (u.raw && x.id && !isTmp(x.id)) ? ' <button type="button" class="btn ghost sm tl-del" data-act="delNote" data-coll="' + esc(r.coll) + '" data-id="' + esc(x.id) + '" data-line="' + esc(u.raw) + '" aria-label="מחיקת ההערה">מחיקה</button>' : '';
+        return '<li dir="auto"><span class="muted small">' + esc(shortDate(u.date) + (u.time ? ' ' + u.time : '') + (u.who ? ' · ' + u.who : '')) + '</span> ' + esc((u.app ? u.kind + (u.text ? ': ' : '') : '') + u.text) + del + '</li>';
+      }).join('') + '</ul>' : '') +
       src + '</div>';
   }).join('') +
     (sums.length ? '<div class="brief-h">בסיכומי שיחות</div><ul class="pc">' + sums.map(function (s) {
@@ -2902,6 +2961,20 @@ var HOME_ACT = {
   topicToggle: function (d) { S.open[d.v] = !S.open[d.v]; renderHome(); },
   srcToggle: function (d) { S.open['src:' + d.v] = !S.open['src:' + d.v]; renderHome(); },
   topicOpen: function (d) { var T = findTopic(d.v); if (T) openTopicModal(T); },
+  delNote: function (d) {
+    var rec = byId(d.coll, d.id), line = String(d.line || '').trim(), preview, o;
+    if (!rec || !line || isTmp(rec.id)) { toast('רגע, עדיין שומר…'); return; }
+    preview = (parseUpd(line) ? ((parseUpd(line).kind || 'הערה') + (parseUpd(line).text ? ': ' + parseUpd(line).text : '')) : line).slice(0, 140);
+    if (!confirm('למחוק את ההערה?\n' + preview)) return;
+    o = { oid: tmpId(), coll: d.coll, id: rec.id, line: line, op: 'del', state: 'pending', at: Date.now() };
+    S.outbox.push(o); saveOutbox(); sendOutbox(o);
+    closeModal();
+    toast('ההערה נמחקה', false, { label: 'בטל', fn: function () {
+      var u = { oid: tmpId(), coll: d.coll, id: rec.id, line: line, op: 'undo', state: 'pending', at: Date.now() };
+      S.outbox.push(u); saveOutbox(); sendOutbox(u);
+      toast('ההערה הוחזרה');
+    } });
+  },
   topicSeen: function (d) { var T = findTopic(d.v); if (!T) return; S.seen[T.key + '|' + topicStamp(T)] = nowStamp(); lsSet('sync.seen', S.seen); toast('סומן אצלך כעודכנת. הנושא עבר ל"כל העדכונים"'); renderHome(); },
   topicToAgenda: function (d) {
     var T = findTopic(d.v), m = homeMeeting(); if (!T || !m || T.target.coll !== 'tasks') return;
