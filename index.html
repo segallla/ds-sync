@@ -102,6 +102,11 @@ h4{margin:14px 0 6px;font-size:.85rem;color:var(--muted);font-weight:600}
 .src-d{color:var(--muted);white-space:nowrap}
 .src a.src-l{color:var(--pri);font-weight:700;text-decoration:none;white-space:nowrap;padding:2px 0}
 .src details{margin-top:3px}
+.rec-l{display:inline-flex;align-items:center;gap:3px;font-size:.75rem;font-weight:700;color:var(--pri);text-decoration:none;white-space:nowrap;padding:3px 10px;min-height:26px;border:1px solid var(--line);border-radius:999px;background:var(--pri-2);vertical-align:middle;margin-inline-start:6px}
+.rec-l:hover{text-decoration:underline}
+.topic-rec{padding:0 12px 8px}.topic-rec .rec-l{margin-inline-start:0}
+.bul li .rec-l,.pc li .rec-l{margin-inline-start:6px}
+@media (max-width:420px){.rec-l{font-size:.78rem;padding:4px 11px;min-height:30px}}
 .src summary{cursor:pointer;color:var(--muted);list-style:none;display:inline-block;padding:3px 0;font-weight:600}
 .src summary::-webkit-details-marker{display:none}
 .src summary::before{content:'▸ ';display:inline-block}
@@ -448,7 +453,7 @@ if (!window.CSS) window.CSS = {};
 if (!CSS.escape) CSS.escape = function (s) { return String(s).replace(/[^a-zA-Z0-9_-]/g, function (c) { return '\\' + c; }); };
 var TOTAL_SEC = 15 * 60;
 var REFRESH_MS = 60000;
-var BUILD = '2026-11-30.2';
+var BUILD = '2026-12-01.1';
 
 var PEOPLE = { Dror: 'דרור', Shachar: 'שחר', Both: 'שנינו', Bot: 'אוטומציה' };
 var OWNER_OPTS = { Dror: 'דרור', Shachar: 'שחר', Both: 'שנינו' };
@@ -488,7 +493,48 @@ function opt(map, sel) {
   }).join('');
 }
 function splitLines(s) {
-  return String(s || '').split(/\n+/).map(function (x) { return x.replace(/^\s*[-•*]\s*/, '').trim(); }).filter(Boolean);
+  return String(s || '').split(/\n+/).map(function (x) { return x.replace(/^\s*[-•*]\s*/, '').replace(/\s*⟦t=\d+⟧\s*$/, '').trim(); }).filter(Boolean);
+}
+/* Summary lines may end with a hidden moment marker "⟦t=<seconds>⟧" (written by recording_links.py). Rendered as a "▶ בהקלטה" link. */
+function splitLinesRec(s) {
+  return String(s || '').split(/\n+/).map(function (x) {
+    x = x.replace(/^\s*[-•*]\s*/, '').trim();
+    var m = x.match(/\s*⟦t=(\d+)⟧\s*$/);
+    return m ? { text: x.slice(0, m.index).trim(), t: +m[1] } : { text: x, t: null };
+  }).filter(function (o) { return o.text; });
+}
+/* ---------- recording links ("▶ בהקלטה") ----------
+   Tasks.notes / Agenda.details carry, inside the ⟦מקור⟧ block, lines "הקלטה YYYY-MM-DD: https://tldv.io/app/meetings/<id>?t=<sec>".
+   recording_links.py writes them after each sync. The newest one is shown next to the topic, task or agenda item. */
+function recMinSec(url) {
+  var m = String(url || '').match(/[?&]t=(\d+)/); if (!m) return '';
+  var t = +m[1], h = Math.floor(t / 3600), mi = Math.floor(t % 3600 / 60), se = t % 60;
+  return (h ? h + ':' + (mi < 10 ? '0' : '') + mi : mi) + ':' + (se < 10 ? '0' : '') + se;
+}
+function recChipHtml(url, date) {
+  url = safeUrl(url); if (!url || !/tldv\.io/.test(url)) return '';
+  var ms = recMinSec(url), tip = 'הקלטת הסנכרון' + (date ? ' מ-' + shortDate(date) : '') + (ms ? ', מדקה ' + ms : '');
+  return '<a class="rec-l" data-stop="1" href="' + esc(url) + '" target="_blank" rel="noopener" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">▶ בהקלטה</a>';
+}
+function recLatest(text) {
+  var b = splitNotes(text).block; if (!b || b.indexOf('הקלטה') < 0) return null;
+  var l = (parseSrc(b).recs || []).filter(function (r) { return safeUrl(r.url); });
+  if (!l.length) return null;
+  l.sort(function (a, c) { return String(a.date).localeCompare(String(c.date)); });
+  return l[l.length - 1];
+}
+function recChipFor(coll, rec) { var r = rec && recLatest(rec[coll === 'tasks' ? 'notes' : 'details']); return r ? recChipHtml(r.url, r.date) : ''; }
+function recChipForTopic(T) {
+  var best = null;
+  T.agenda.concat(T.tasks).forEach(function (x) {
+    var r = recLatest(x.notes !== undefined && x.dueDate !== undefined ? x.notes : x.details);
+    if (r && (!best || String(r.date).localeCompare(String(best.date)) > 0)) best = r;
+  });
+  return best ? recChipHtml(best.url, best.date) : '';
+}
+function sumRecChip(s, t) {
+  var u = safeUrl(s && s.tldvUrl); if (!u || t == null) return '';
+  return recChipHtml(u + (u.indexOf('?') < 0 ? '?' : '&') + 't=' + t, s.date);
 }
 function meetingKeyOf(date, time, title) { return [date || '', time || '', String(title || '').trim()].join('|'); }
 function summaryByKey(k) { return k ? S.data.summaries.filter(function (x) { return x.meetingKey === k; })[0] : null; }
@@ -928,6 +974,7 @@ function agendaRow(a, sec, o) {
   var link = safeUrl(a.link), discussed = a.status === 'discussed';
   var sp = splitNotes(a.details), ps = sp.block ? parseSrc(sp.block) : null;
   if (ps && !ps.kind) ps = null;
+  var recChip = recChipFor('agenda', a);
   if (ps && ps.kind === 'email') { if (!ps.drorUrl && link) ps.drorUrl = link; link = ''; }
   var src = a.source && a.source !== 'manual'
     ? '<span class="chip">' + (SOURCE_ICON[a.source] || '•') + ' ' + esc(SOURCE[a.source] || a.source) + '</span>' : '';
@@ -938,12 +985,12 @@ function agendaRow(a, sec, o) {
       '<div class="item-title">' + esc(a.title) + '</div>' +
       '<div class="meta">' + src +
         (a.from ? '<span class="chip gray">' + esc(a.from) + '</span>' : '') +
-        (link ? '<a class="chip" href="' + esc(link) + '" target="_blank" rel="noopener">פתח ↗</a>' : '') +
+        (link ? '<a class="chip" href="' + esc(link) + '" target="_blank" rel="noopener">פתח ↗</a>' : '') + recChip +
         (o.showDate && a.date && a.date < todayStr() && !discussed ? '<span class="chip warn">נדחה מ-' + esc(shortDate(a.date)) + '</span>' : '') +
         (a.createdBy ? '<span class="muted">· ' + esc(person(a.createdBy)) + '</span>' : '') +
       '</div>' +
       (ps ? (sp.user ? '<div class="item-notes">' + esc(sp.user) + '</div>' : '') + srcBoxHtml(ps)
-          : (a.details ? '<div class="item-notes">' + esc(a.details) + '</div>' : '')) +
+          : (sp.block ? (sp.user ? '<div class="item-notes">' + esc(sp.user) + '</div>' : '') : (a.details ? '<div class="item-notes">' + esc(a.details) + '</div>' : ''))) +
     '</div>' +
     (sec ? '<span class="tbox" title="זמן מוקצב">' + fmtMin(sec) + '</span>' : '') +
     (o.reorder ? '<div class="reorder"><button class="icon-btn sm" data-act="agendaMove" data-dir="-1" data-id="' + esc(a.id) +
@@ -974,6 +1021,7 @@ function taskRow(t, opts) {
         (t.status === 'in progress' ? '<span class="chip">⏳ בתהליך</span>' : '') +
         (snz ? '<span class="chip gray">💤 נדחתה עד ' + esc(shortDate(snoozeOf(t))) + '</span>' : '') +
         (t.assignee ? '<span class="chip gray">👤 ' + esc(t.assignee) + '</span>' : '') +
+        recChipFor('tasks', t) +
         (t._noMeeting || taskSource(t) ? '' : taskMeetingLabel(t)) +
         (inToday ? '' : pin) +
       '</div>' +
@@ -1027,6 +1075,8 @@ function parseSrc(block) {
     });
   }
   s.split('\n').forEach(function (l) {
+    var rm = l.match(/^הקלטה(?: (\d{4}-\d{2}-\d{2}))?:\s*(\S+)\s*$/);
+    if (rm) { (o.recs = o.recs || []).push({ date: rm[1] || '', url: rm[2] }); return; }
     var m = l.match(/^(שיחה|מייל|נוסף ידנית ע״י|tl;dv|קישור דרור|קישור|חיפוש|משתתפים|סוג|הקשר|ציטוט):?\s*(.*)$/);
     if (!m) return;
     if (m[1] === 'שיחה') { o.kind = 'meeting'; o.head = m[2]; }
@@ -1571,7 +1621,7 @@ function filteredSummaries() {
 function summaryCard(s, open) {
   var tasks = S.data.tasks.filter(function (t) { return t.meetingKey && t.meetingKey === s.meetingKey; }).sort(taskSort);
   var openTasks = tasks.filter(function (t) { return t.status !== 'done'; }).length;
-  var bullets = splitLines(s.summaryBullets), dec = splitLines(s.decisions), link = safeUrl(s.tldvUrl);
+  var bullets = splitLinesRec(s.summaryBullets), dec = splitLinesRec(s.decisions), link = safeUrl(s.tldvUrl);
   return '<details class="card sum" data-sid="' + esc(s.id) + '"' + (open ? ' open' : '') + '><summary><div>' +
     '<div class="sum-title">' + esc(s.title || 'פגישה') + '</div>' +
     '<div class="muted small">' + esc(relDay(s.date)) + (s.time ? ' · <span dir="ltr">' + esc(s.time) + '</span>' : '') +
@@ -1581,8 +1631,8 @@ function summaryCard(s, open) {
 }
 function summaryBody(s, tasks, bullets, dec, link) {
   return '<div class="sum-body' + (s._pending ? ' pending' : '') + '">' +
-    (bullets.length ? '<h4>סיכום</h4><ul class="bul">' + bullets.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
-    (dec.length ? '<h4>החלטות</h4><ul class="bul">' + dec.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
+    (bullets.length ? '<h4>סיכום</h4><ul class="bul">' + bullets.map(function (x) { return '<li>' + esc(x.text !== undefined ? x.text : x) + (x.t != null ? sumRecChip(s, x.t) : '') + '</li>'; }).join('') + '</ul>' : '') +
+    (dec.length ? '<h4>החלטות</h4><ul class="bul">' + dec.map(function (x) { return '<li>' + esc(x.text !== undefined ? x.text : x) + (x.t != null ? sumRecChip(s, x.t) : '') + '</li>'; }).join('') + '</ul>' : '') +
     (tasks.length ? '<h4>משימות</h4><ul class="list">' + tasks.map(function (t) { return taskRow(Object.assign({}, t, { _noMeeting: true })); }).join('') + '</ul>' : '') +
     '<div class="sum-foot">' + (link ? '<a class="btn sm" href="' + esc(link) + '" target="_blank" rel="noopener">🎙️ tl;dv ↗</a>' : '') +
     '<span class="grow"></span><button class="btn ghost sm" data-act="taskForMeeting" data-v="' + esc(s.meetingKey) + '">+ משימה</button>' +
@@ -1802,9 +1852,9 @@ function openMeetingModal(m) {
     '<label class="fld"><span>קישור Teams</span><input type="url" name="teamsLink" value="' + esc(x.teamsLink || '') + '" placeholder="https://teams.microsoft.com/…"></label>' +
     '<label class="fld"><span>חלופות זמנים (מופרדות ב-|)</span><input name="slotOptions" value="' + esc(x.slotOptions || '') + '" placeholder="10:00 | 13:30 | 16:00" dir="ltr"></label>' +
     '<label class="fld"><span>קישור tl;dv</span><input type="url" name="tldvLink" value="' + esc(x.tldvLink || '') + '"></label>' +
-    '<label class="fld"><span>הערות</span><textarea name="notes" rows="2">' + esc(x.notes || '') + '</textarea></label>';
+    '<label class="fld"><span>הערות</span><textarea name="notes" rows="2">' + esc(splitOpened(x.notes).user) + '</textarea></label>';
   openModal(m ? 'עריכת פגישה' : 'פגישה חדשה', inner, function (d) {
-    if (m) {
+    if (m) { d.notes = joinOpened(d.notes, splitOpened(m.notes).marks);
       mutate('meetings', function () { var r = byId('meetings', m.id); if (r) Object.assign(r, d, { updatedAt: nowStamp() }); },
         'upsertMeeting', Object.assign({ id: m.id }, d));
     } else {
@@ -2037,7 +2087,7 @@ document.addEventListener('toggle', function (e) {
     var s = byId('summaries', el.dataset.sid);
     if (s) {
       var tasks = S.data.tasks.filter(function (t) { return t.meetingKey && t.meetingKey === s.meetingKey; }).sort(taskSort);
-      el.insertAdjacentHTML('beforeend', summaryBody(s, tasks, splitLines(s.summaryBullets), splitLines(s.decisions), safeUrl(s.tldvUrl)));
+      el.insertAdjacentHTML('beforeend', summaryBody(s, tasks, splitLinesRec(s.summaryBullets), splitLinesRec(s.decisions), safeUrl(s.tldvUrl)));
     }
   }
 }, true);
@@ -2133,6 +2183,51 @@ function mkLine(kind, text) {
 function stampOf(u) { return u.date + ' ' + (u.time || '00:00'); }
 
 /* ---------- the meeting ---------- */
+/* ---------- recording moments ----------
+   While the call is live the app notes when a topic is opened, as a hidden line in the existing Meetings.notes:
+     ⟦נפתח⟧ <epoch seconds> <c|v> <topic key>|<topic name>      c = the shared current topic, v = someone opened/browsed it
+   recording_links.py turns them into offsets in the tl;dv recording. Written once per topic and kind, only during the call. */
+var OPEN_MARK = '⟦נפתח⟧';
+var OPEN_RE = /^⟦נפתח⟧\s+(\d+)\s+([cv])\s+(.+?)\|/;
+function splitOpened(notes) {
+  var user = [], marks = [];
+  String(notes || '').split('\n').forEach(function (l) { if (l.indexOf(OPEN_MARK) === 0) marks.push(l.trim()); else user.push(l); });
+  return { user: user.join('\n').replace(/^\s+|\s+$/g, ''), marks: marks };
+}
+function joinOpened(user, marks) { return [String(user || '').replace(/\s+$/, '')].concat(marks || []).filter(Boolean).join('\n'); }
+S.openTried = {};
+function noteOpened(key, name, kind, atMs) {
+  var m = homeMeeting();
+  if (!m || !m.id || !key || isTmp(m.id) || m.date !== todayStr() || phaseOf(m) !== 'during') return;
+  var ck = m.id + '|' + key + '|' + kind;
+  if (S.openTried[ck]) return;
+  S.openTried[ck] = 1;
+  var marks = splitOpened(m.notes).marks;
+  var has = marks.some(function (l) { var x = l.match(OPEN_RE); return x && x[3] === key && (kind === 'v' || x[2] === 'c'); });
+  if (has || String(m.notes || '').length > 4500) return;
+  var line = OPEN_MARK + ' ' + Math.round((atMs || Date.now()) / 1000) + ' ' + kind + ' ' + key + '|' + String(name || '').replace(/[\n|]+/g, ' ').slice(0, 60);
+  var cur = splitOpened(m.notes), notes = joinOpened(cur.user, cur.marks.concat([line]));
+  mutate('meetings', function () { var r = byId('meetings', m.id); if (r) { r.notes = notes; r.updatedAt = nowStamp(); } },
+    'upsertMeeting', { id: m.id, notes: notes }, { failMsg: 'סימון הרגע בהקלטה נכשל' });
+}
+/** When the shared topic changed: the moment the previous topic was marked discussed (the "הבא" press), when that was in the last 10 minutes. */
+function lastAdvanceMs(m) {
+  var best = 0, now = Date.now();
+  S.data.agenda.forEach(function (a) {
+    if (a.status !== 'discussed' || isCorner(a) || isBrief(a) || String(a.updatedAt || '').slice(0, 10) !== m.date) return;
+    var ms = nyInstant(m.date, String(a.updatedAt).slice(11, 16)).getTime() + (+String(a.updatedAt).slice(17, 19) || 0) * 1000;
+    if (ms > best && ms <= now && now - ms < 600000 && ms >= meetingStartMs(m) - 300000) best = ms;
+  });
+  return best || 0;
+}
+function trackLive(m, live) {
+  try {
+    if (!m || !live || phaseOf(m) !== 'during') return;
+    var cur = agendaFor(m)[0];
+    if (cur) { var tp = topicOf(cur.title); noteOpened(tp.key, tp.name, 'c', lastAdvanceMs(m)); }
+    if (S.viewKey) { var T = findTopic(S.viewKey); if (T) noteOpened(T.key, T.name, 'v'); }
+  } catch (e) {}
+}
 function homeMeeting() {
   var t = todayStr();
   var tm = S.data.meetings.filter(function (m) { return m.date === t && m.status !== 'cancelled'; }).sort(byDateTime);
@@ -2447,6 +2542,7 @@ function topicRow(T, o) {
       (topicChange(T) && topicChange(T) !== T.name ? '<span class="topic-ch" dir="auto">' + esc(topicChange(T).slice(0, 140)) + '</span>' : '') +
       '<span class="topic-why">' + T.why.slice(0, 2).map(function (w) { return '<span class="chip gray small">' + esc(w) + '</span>'; }).join('') + mineChip + '</span>' +
     '</button>' +
+    (function () { var c = recChipForTopic(T); return c ? '<div class="topic-rec">' + c + '</div>' : ''; })() +
     (open ? '<div class="topic-b">' + siteMapBlock(T) + lines +
       '<form class="upd" data-form="topicUpd" data-key="' + esc(T.key) + '" autocomplete="off">' +
         '<input name="text" data-draft="' + esc(dk) + '" value="' + esc(dv) + '" maxlength="400" placeholder="הוספת עדכון (משפט אחד, גם תשובה שהגיעה בטלפון)">' +
@@ -2596,6 +2692,7 @@ function renderHome() {
   // keep focus + caret in a draft field across re-render (the 10 s poll during the call re-renders)
   var a = document.activeElement, fk = a && a.dataset && a.dataset.draft, sel = fk ? [a.selectionStart, a.selectionEnd] : null;
   el.innerHTML = head + body;
+  setTimeout(function () { trackLive(m, live); }, 0);
   if (fk) { var n = el.querySelector('[data-draft="' + CSS.escape(fk) + '"]'); if (n) { n.focus(); try { n.setSelectionRange(sel[0], sel[1]); } catch (e) {} } }
 }
 function focusHtml() {
@@ -2958,7 +3055,7 @@ var HOME_ACT = {
   liveNext: function (d) { if (markDiscussed(d.id)) { S.viewKey = ''; } else renderHome(); },
   liveEnd: function () { S.liveLocal = false; renderHome(); },
   myTasks: function () { var el = document.getElementById('took-' + (S.me || 'Dror')); if (el) el.scrollIntoView({ block: 'center' }); },
-  topicToggle: function (d) { S.open[d.v] = !S.open[d.v]; renderHome(); },
+  topicToggle: function (d) { S.open[d.v] = !S.open[d.v]; if (S.open[d.v]) { var T = findTopic(d.v); if (T) noteOpened(T.key, T.name, 'v'); } renderHome(); },
   srcToggle: function (d) { S.open['src:' + d.v] = !S.open['src:' + d.v]; renderHome(); },
   topicOpen: function (d) { var T = findTopic(d.v); if (T) openTopicModal(T); },
   delNote: function (d) {
