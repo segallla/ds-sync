@@ -176,6 +176,23 @@ details[open] .chev{transform:rotate(180deg)}
 .prose{white-space:pre-wrap;font-size:.95rem}
 ul.bul{margin:0;padding-inline-start:20px}ul.bul li{margin:3px 0}
 .sum-foot{display:flex;gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap}
+/* full call transcript (BUILD 2026-12-02.1) */
+details.tr{margin-top:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+details.tr>summary{cursor:pointer;list-style:none;padding:10px 12px;font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-height:44px}
+details.tr>summary::-webkit-details-marker{display:none}
+.tr-body{padding:0 12px 12px}
+.tr-q{margin:0 0 8px;font-size:.84rem}
+.tr-find{width:100%;box-sizing:border-box;margin:0 0 8px;min-height:40px}
+.tr-list{max-height:70vh;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch}
+.tr-seg{padding:7px 0;border-top:1px solid var(--line);direction:rtl;overflow-wrap:anywhere}
+.tr-seg:first-child{border-top:0}
+.tr-h{display:flex;gap:8px;align-items:center;margin-bottom:2px;flex-wrap:wrap}
+.tr-ts{font-size:.78rem;font-weight:700;direction:ltr;unicode-bidi:isolate;color:var(--pri);text-decoration:none;padding:2px 8px;min-height:24px;display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;background:var(--pri-2)}
+span.tr-ts{color:var(--muted);background:transparent}
+.tr-sp{font-size:.82rem;font-weight:800}
+.tr-sp.s0{color:#0369a1}.tr-sp.s1{color:#be185d}.tr-sp.s2{color:#15803d}.tr-sp.s3{color:#b45309}.tr-sp.s4{color:#7c3aed}.tr-sp.s5{color:#475569}
+.tr-tx{font-size:.93rem;line-height:1.55;white-space:pre-wrap}
+@media (max-width:420px){.tr-ts{font-size:.8rem;padding:4px 10px;min-height:30px}}
 
 nav.bottom{position:fixed;bottom:0;left:0;right:0;z-index:30;background:var(--card);border-top:1px solid var(--line);
   padding-bottom:env(safe-area-inset-bottom)}
@@ -453,7 +470,7 @@ if (!window.CSS) window.CSS = {};
 if (!CSS.escape) CSS.escape = function (s) { return String(s).replace(/[^a-zA-Z0-9_-]/g, function (c) { return '\\' + c; }); };
 var TOTAL_SEC = 15 * 60;
 var REFRESH_MS = 60000;
-var BUILD = '2026-12-01.1';
+var BUILD = '2026-12-02.1';
 
 var PEOPLE = { Dror: 'דרור', Shachar: 'שחר', Both: 'שנינו', Bot: 'אוטומציה' };
 var OWNER_OPTS = { Dror: 'דרור', Shachar: 'שחר', Both: 'שנינו' };
@@ -469,7 +486,7 @@ var S = {
   tab: localStorage.getItem('sync.tab') || 'today',
   f: { owner: localStorage.getItem('sync.fOwner') || 'all', status: localStorage.getItem('sync.fStatus') || 'active' },
   pending: 0, refreshing: false, rev: 0, lastSync: 0, needRefresh: false,
-  modalSubmit: null, openSum: {}, alert: {},
+  modalSubmit: null, openSum: {}, openTr: {}, trCache: {}, alert: {},
   sumQ: '', sumMonth: localStorage.getItem('sync.sumMonth') || '', sumLimit: 25
 };
 
@@ -502,6 +519,77 @@ function splitLinesRec(s) {
     var m = x.match(/\s*⟦t=(\d+)⟧\s*$/);
     return m ? { text: x.slice(0, m.index).trim(), t: +m[1] } : { text: x, t: null };
   }).filter(function (o) { return o.text; });
+}
+/* ---------- full call transcript (BUILD 2026-12-02.1) ----------
+   Stored by attach_transcript.py at the end of Summaries.summaryBullets (existing field, existing API):
+     ⟦תמלול⟧ v1 q=<ok|poor> n=<segments> len=<chars> sha=<8hex>
+     ⟦ת⟧<base64 of raw-deflate JSON {speakers, segs:[[speaker,sec,text]]}>   (one line per chunk)
+   trSplit() moves those lines out of the summary text on load (so search, bullets and the edit form never see them) and
+   keeps them in s._tr; the edit form appends them back on save. The section is decoded only when it is opened. */
+function trSplit(s) {
+  if (!s || typeof s.summaryBullets !== 'string' || s.summaryBullets.indexOf('⟦תמלול⟧') < 0) return s;
+  var keep = [], head = '', data = [], raw = [];
+  s.summaryBullets.split('\n').forEach(function (l) {
+    if (l.indexOf('⟦תמלול⟧') === 0) { head = l; raw.push(l); }
+    else if (l.indexOf('⟦ת⟧') === 0) { data.push(l.slice(3).trim()); raw.push(l); }
+    else keep.push(l);
+  });
+  s.summaryBullets = keep.join('\n').replace(/\n+$/, '');
+  var g = function (re) { var m = head.match(re); return m ? m[1] : ''; };
+  s._tr = { raw: raw.join('\n'), b64: data.join(''), q: g(/ q=(\w+)/) || 'ok', n: +g(/ n=(\d+)/) || 0, sha: g(/ sha=(\w+)/) };
+  return s;
+}
+function trTime(sec) {
+  var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60, p = function (n) { return (n < 10 ? '0' : '') + n; };
+  return (h ? h + ':' + p(m) : p(m)) + ':' + p(x);
+}
+function trDecode(s) {
+  var t = s._tr, key = s.id + ':' + t.sha;
+  S.trCache = S.trCache || {};
+  if (S.trCache[key]) return Promise.resolve(S.trCache[key]);
+  if (typeof DecompressionStream === 'undefined' || typeof Response === 'undefined') return Promise.reject(new Error('nostream'));
+  var bin = atob(t.b64), u = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text().then(function (txt) {
+    var o = JSON.parse(txt); S.trCache[key] = o; return o;
+  });
+}
+function trBodyHtml(s, o) {
+  var u = safeUrl(s.tldvUrl), sp = o.speakers || [];
+  var q = o.quality === 'poor' || s._tr.q === 'poor';
+  var h = (q ? '<div class="tr-q chip warn" role="note">איכות התמליל נמוכה' + (o.note ? ': ' + esc(o.note) : '') + '</div>'
+    : (o.note ? '<div class="tr-q muted">' + esc(o.note) + '</div>' : '')) +
+    '<input type="search" class="tr-find" data-trq="' + esc(s.id) + '" placeholder="חיפוש בתמלול…" autocomplete="off">' +
+    '<div class="tr-list">';
+  (o.segs || []).forEach(function (g) {
+    var ts = trTime(g[1]);
+    h += '<div class="tr-seg"><div class="tr-h">' +
+      (u ? '<a class="tr-ts" href="' + esc(u + (u.indexOf('?') < 0 ? '?' : '&') + 't=' + g[1]) + '" target="_blank" rel="noopener" title="פתיחה בהקלטה בדקה ' + ts + '">▶ ' + ts + '</a>'
+         : '<span class="tr-ts">' + ts + '</span>') +
+      '<span class="tr-sp s' + (g[0] % 6) + '">' + esc(sp[g[0]] || '') + '</span></div>' +
+      '<div class="tr-tx" dir="auto">' + esc(g[2]) + '</div></div>';
+  });
+  return h + '</div>';
+}
+function trFill(id) {
+  var s = byId('summaries', id); if (!s || !s._tr) return;
+  var hostsOf = function () { return [].slice.call(document.querySelectorAll('[data-trbody]')).filter(function (e) { return e.getAttribute('data-trbody') === id && !e.querySelector('.tr-list'); }); };
+  if (!hostsOf().length) return;
+  trDecode(s).then(function (o) {
+    hostsOf().forEach(function (e) { e.innerHTML = trBodyHtml(s, o); });
+  }, function () {
+    var u = safeUrl(s.tldvUrl);
+    hostsOf().forEach(function (e) { e.innerHTML = '<div class="muted small">לא ניתן לפתוח את התמלול בדפדפן הזה.' + (u ? ' <a href="' + esc(u) + '" target="_blank" rel="noopener">פתיחה ב-tl;dv ↗</a>' : '') + '</div>'; });
+  });
+}
+function trSection(s) {
+  var t = s && s._tr; if (!t || !t.b64) return '';
+  var open = !!(S.openTr && S.openTr[s.id]);
+  return '<details class="tr" data-tr="' + esc(s.id) + '"' + (open ? ' open' : '') + '><summary>📜 תמלול מלא <span class="chip gray small">' + t.n + ' קטעים</span>' +
+    (t.q === 'poor' ? '<span class="chip warn small">איכות נמוכה</span>' : '') + '</summary>' +
+    '<div class="tr-body" data-trbody="' + esc(s.id) + '">' +
+    (open ? ((S.trCache && S.trCache[s.id + ':' + t.sha]) ? trBodyHtml(s, S.trCache[s.id + ':' + t.sha]) : '<div class="muted small">טוען תמלול…</div>') : '') +
+    '</div></details>';
 }
 /* ---------- recording links ("▶ בהקלטה") ----------
    Tasks.notes / Agenda.details carry, inside the ⟦מקור⟧ block, lines "הקלטה YYYY-MM-DD: https://tldv.io/app/meetings/<id>?t=<sec>".
@@ -645,7 +733,7 @@ function refresh() {
     if (S.pending > 0 || S.rev !== rev) return; // local change in flight; next cycle syncs
     var ag = res.agenda || [];
     S.data = { meetings: res.meetings || [], agenda: ag.filter(function (a) { return !isCorner(a) && !isBrief(a); }), tasks: res.tasks || [],
-      summaries: res.summaries || [], corners: ag.filter(isCorner).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); }),
+      summaries: (res.summaries || []).map(trSplit), corners: ag.filter(isCorner).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); }),
       briefs: ag.filter(isBrief).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); }) };
     S.loaded = true; S.error = ''; S.lastSync = Date.now(); S.lastPollMs = Date.now() - t0;
     reconcileOutbox();
@@ -670,6 +758,7 @@ function mutate(coll, apply, action, payload, opts) {
       var arr = S.data[coll], i = -1;
       for (var k = 0; k < arr.length; k++) if (arr[k].id === id || arr[k].id === res.id) { i = k; break; }
       var rec = Object.assign({}, res); delete rec.createdTasks; delete rec.duplicate;
+      if (coll === 'summaries') trSplit(rec);
       if (i >= 0) arr[i] = rec; else arr.push(rec);
     }
     if (opts.after) opts.after(res);
@@ -1634,6 +1723,7 @@ function summaryBody(s, tasks, bullets, dec, link) {
     (bullets.length ? '<h4>סיכום</h4><ul class="bul">' + bullets.map(function (x) { return '<li>' + esc(x.text !== undefined ? x.text : x) + (x.t != null ? sumRecChip(s, x.t) : '') + '</li>'; }).join('') + '</ul>' : '') +
     (dec.length ? '<h4>החלטות</h4><ul class="bul">' + dec.map(function (x) { return '<li>' + esc(x.text !== undefined ? x.text : x) + (x.t != null ? sumRecChip(s, x.t) : '') + '</li>'; }).join('') + '</ul>' : '') +
     (tasks.length ? '<h4>משימות</h4><ul class="list">' + tasks.map(function (t) { return taskRow(Object.assign({}, t, { _noMeeting: true })); }).join('') + '</ul>' : '') +
+    trSection(s) +
     '<div class="sum-foot">' + (link ? '<a class="btn sm" href="' + esc(link) + '" target="_blank" rel="noopener">🎙️ tl;dv ↗</a>' : '') +
     '<span class="grow"></span><button class="btn ghost sm" data-act="taskForMeeting" data-v="' + esc(s.meetingKey) + '">+ משימה</button>' +
     '<button class="btn ghost sm" data-act="summaryEdit" data-id="' + esc(s.id) + '">עריכה</button></div></div>';
@@ -1673,6 +1763,7 @@ function renderSumList() {
   });
   if (all.length > list.length) html += '<button class="btn more-btn" data-act="sumMore">הצגת עוד ' + Math.min(25, all.length - list.length) + ' (מתוך ' + (all.length - list.length) + ')</button>';
   $('#sumList').innerHTML = html;
+  Object.keys(S.openTr).forEach(function (id) { if (S.openTr[id]) trFill(id); });
 }
 
 /* ---------------- Timer tick + sound ---------------- */
@@ -1881,6 +1972,7 @@ function openSummaryModal(s) {
     var fields = { title: d.title, date: d.date, time: d.time, summaryBullets: d.summaryBullets, decisions: d.decisions, tldvUrl: d.tldvUrl };
     var payload = Object.assign({ createdBy: me() }, fields);
     if (s) {
+      if (s._tr && s._tr.raw) payload.summaryBullets = fields.summaryBullets + '\n' + s._tr.raw; // keep the stored transcript lines
       payload.id = s.id; // server keeps the existing meetingKey on edit, so linked tasks stay linked
       mutate('summaries', function () { var r = byId('summaries', s.id); if (r) Object.assign(r, fields); }, 'addSummary', payload);
     } else {
@@ -2079,8 +2171,18 @@ document.addEventListener('submit', function (e) {
     if (inp) setDraft(inp.dataset.draft, '');
   }
 });
+document.addEventListener('input', function (e) {
+  var f = e.target; if (!f || !f.hasAttribute || !f.hasAttribute('data-trq')) return;
+  var q = f.value.trim().toLowerCase(), list = f.parentNode.querySelector('.tr-list');
+  if (list) [].forEach.call(list.children, function (r) { r.hidden = !!q && r.textContent.toLowerCase().indexOf(q) < 0; });
+});
 document.addEventListener('toggle', function (e) {
   var el = e.target;
+  if (el && el.dataset && el.dataset.tr) {
+    S.openTr[el.dataset.tr] = el.open;
+    if (el.open) trFill(el.dataset.tr);
+    return;
+  }
   if (!el || !el.dataset || !el.dataset.sid) return;
   S.openSum[el.dataset.sid] = el.open;
   if (el.open && !el.querySelector('.sum-body')) {
