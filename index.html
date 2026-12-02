@@ -8,7 +8,7 @@
 <base target="_top">
 <meta name="theme-color" content="#4f46e5">
 <link rel="icon" href="data:,">
-<title>דרור · שחר · סנכרון יומי</title>
+<title>דרור · שחר · עמרי · סנכרון יומי</title>
 <style>
 :root{
   --bg:#f4f5fa;--card:#fff;--text:#1d2033;--muted:#6b7090;--line:#e6e8f0;
@@ -74,8 +74,8 @@ h4{margin:14px 0 6px;font-size:.85rem;color:var(--muted);font-weight:600}
   background:var(--pri-2);color:var(--pri);white-space:nowrap;text-decoration:none;font-weight:600}
 .chip.bad{background:var(--bad-2);color:var(--bad)}.chip.warn{background:var(--warn-2);color:var(--warn)}
 .chip.ok{background:var(--ok-2);color:var(--ok)}.chip.gray{background:var(--bg);color:var(--muted)}
-.chip.own-Dror{background:#e0f2fe;color:#0369a1}.chip.own-Shachar{background:#fce7f3;color:#be185d}
-@media (prefers-color-scheme:dark){.chip.own-Dror{background:#0c2f45;color:#7dd3fc}.chip.own-Shachar{background:#43142d;color:#f9a8d4}}
+.chip.own-Dror{background:#e0f2fe;color:#0369a1}.chip.own-Shachar{background:#fce7f3;color:#be185d}.chip.own-Omri{background:#dcfce7;color:#15803d}
+@media (prefers-color-scheme:dark){.chip.own-Dror{background:#0c2f45;color:#7dd3fc}.chip.own-Shachar{background:#43142d;color:#f9a8d4}.chip.own-Omri{background:#0f3321;color:#86efac}}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .fchip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:.85rem;
@@ -216,7 +216,7 @@ nav.bottom{position:fixed;bottom:0;left:0;right:0;z-index:30;background:var(--ca
 @keyframes up{from{transform:translateY(40px);opacity:0}}
 .sheet-head{display:flex;align-items:center;margin-bottom:12px}.sheet-head h3{flex:1}
 .sheet-foot{display:flex;gap:8px;align-items:center;margin-top:6px}
-.who-btns{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:8px 0 4px}
+.who-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:8px 0 4px}
 .who-btns .btn{padding:22px 10px;font-size:1.1rem;flex-direction:column}
 
 .toast{position:fixed;bottom:calc(var(--nav-h) + 86px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
@@ -415,10 +415,11 @@ details.card>summary{cursor:pointer}
 <header class="top">
   <div class="top-in">
     <span class="sync busy" id="sync" title="מסנכרן…"></span>
-    <div class="brand grow"><b>סנכרון יומי</b><span>דרור · שחר · 15 דקות</span></div>
+    <div class="brand grow"><b>סנכרון יומי</b><span>דרור · שחר · עמרי · 15 דקות</span></div>
     <div class="seg" id="who" role="group" aria-label="מי אני">
       <button type="button" data-act="setMe" data-v="Dror">דרור</button>
       <button type="button" data-act="setMe" data-v="Shachar">שחר</button>
+      <button type="button" data-act="setMe" data-v="Omri">עמרי</button>
     </div>
   </div>
 </header>
@@ -470,10 +471,12 @@ if (!window.CSS) window.CSS = {};
 if (!CSS.escape) CSS.escape = function (s) { return String(s).replace(/[^a-zA-Z0-9_-]/g, function (c) { return '\\' + c; }); };
 var TOTAL_SEC = 15 * 60;
 var REFRESH_MS = 60000;
-var BUILD = '2026-12-02.1';
+var BUILD = '2026-12-02.2';
 
-var PEOPLE = { Dror: 'דרור', Shachar: 'שחר', Both: 'שנינו', Bot: 'אוטומציה' };
-var OWNER_OPTS = { Dror: 'דרור', Shachar: 'שחר', Both: 'שנינו' };
+/* BUILD 2026-12-02.2: Omri joins the daily sync. Owner Omri needs the 2026-12-02 Code.gs (OWNERS has Omri); Both now means everyone (כולם). */
+var PEOPLE = { Dror: 'דרור', Shachar: 'שחר', Omri: 'עמרי', Both: 'כולם', Bot: 'אוטומציה' };
+var OWNER_OPTS = { Dror: 'דרור', Shachar: 'שחר', Omri: 'עמרי', Both: 'כולם' };
+function isPerson(x) { return x === 'Dror' || x === 'Shachar' || x === 'Omri'; }
 var TASK_STATUS = { 'open': 'פתוחה', 'in progress': 'בתהליך', 'done': 'הושלמה' };
 var MEETING_STATUS = { proposed: 'הוצעה', confirmed: 'מאושרת', done: 'התקיימה', cancelled: 'בוטלה' };
 var SOURCE = { manual: 'ידני', email: 'מייל', meeting: 'פגישה', task: 'משימה', tldv: 'tl;dv', teams: 'Teams' };
@@ -975,7 +978,7 @@ function briefItems(list, n, moreLabel) {
     var u = safeUrl(x.url);
     return '<li>' + (x.tag && BRIEF_TAG[x.tag] ? '<span class="tag">' + esc(BRIEF_TAG[x.tag]) + '</span>' : '') +
       '<span class="bt">' + esc(x.text) + '</span>' +
-      (x.owner ? '<span class="chip ' + (x.owner === 'דרור' ? 'own-Dror' : x.owner === 'שחר' ? 'own-Shachar' : 'gray') + '">' + esc(x.owner) + '</span>' : '') +
+      (x.owner ? '<span class="chip ' + (x.owner === 'דרור' ? 'own-Dror' : x.owner === 'שחר' ? 'own-Shachar' : x.owner === 'עמרי' ? 'own-Omri' : 'gray') + '">' + esc(x.owner) + '</span>' : '') +
       (u ? '<a class="mom" href="' + esc(u) + '" target="_blank" rel="noopener">▶ לרגע הזה</a>' : '') + '</li>';
   };
   if (!list.length) return '';
@@ -1002,13 +1005,14 @@ function briefCards() {
   var teams = safeUrl(booked ? mrow.teamsLink : p.h['teams']);
   var title = nd === addDays(t, 1) ? 'הכנה לשיחה של מחר' : nd === t ? 'הכנה לשיחה של היום' : 'הכנה לשיחה הבאה';
   var com = sec['התחייבויות'] || [], dr = com.filter(function (x) { return x.tag === 'דרור'; }),
-      sh = com.filter(function (x) { return x.tag === 'שחר'; }), bo = com.filter(function (x) { return x.tag === 'שנינו'; });
-  var meFirst = S.me === 'Shachar' ? ['שחר', 'דרור'] : ['דרור', 'שחר'];
+      sh = com.filter(function (x) { return x.tag === 'שחר'; }), om = com.filter(function (x) { return x.tag === 'עמרי'; }),
+      bo = com.filter(function (x) { return x.tag === 'כולם' || x.tag === 'שנינו'; });
+  var meFirst = S.me === 'Shachar' ? ['שחר', 'דרור', 'עמרי'] : S.me === 'Omri' ? ['עמרי', 'דרור', 'שחר'] : ['דרור', 'שחר', 'עמרי'];
   var prep = meFirst.map(function (who) {
     var items = sec['הכנה: ' + who] || [];
     return items.length ? '<div class="brief-h">' + esc(who) + (S.me && person(S.me) === who ? ' (אני)' : '') + '</div>' + briefItems(items, 9) : '';
   }).join('');
-  var comHtml = [['דרור', dr], ['שחר', sh], ['שנינו', bo]].map(function (g) {
+  var comHtml = [['דרור', dr], ['שחר', sh], ['עמרי', om], ['כולם', bo]].map(function (g) {
     return g[1].length ? '<div class="brief-h">' + g[0] + '</div>' + briefItems(g[1], 9) : '';
   }).join('');
   var qs = sec['שאלות פתוחות'] || [];
@@ -1019,7 +1023,7 @@ function briefCards() {
     '<div class="brief-h">אג׳נדה מוצעת</div>' + briefItems((sec['אג׳נדה מוצעת'] || []).filter(function (x) { return x.tag !== 'פינה'; }), 5, 'עוד באג׳נדה') +
     (qs.length ? '<details open><summary>❓ שאלות להכריע (' + qs.length + ')</summary>' + briefItems(qs, 9) + '</details>' : '') +
     (prep ? '<details' + (S.me ? ' open' : '') + '><summary>🎒 מה כל אחד מכין</summary>' + prep + '</details>' : '') +
-    (comHtml ? '<details><summary>🤝 התחייבויות מהשיחה (דרור ' + dr.length + ' · שחר ' + sh.length + ' · שנינו ' + bo.length + ')</summary>' + comHtml + '</details>' : '') +
+    (comHtml ? '<details><summary>🤝 התחייבויות מהשיחה (דרור ' + dr.length + ' · שחר ' + sh.length + ' · עמרי ' + om.length + ' · כולם ' + bo.length + ')</summary>' + comHtml + '</details>' : '') +
     (p.h['עודכן'] ? '<div class="muted small" style="margin-top:6px">עודכן ' + esc(p.h['עודכן']) + ' NY</div>' : '') +
     '</section>';
   return a + c;
@@ -1446,7 +1450,7 @@ function taskSource(t) {
   var p = parseSrc(splitSrc(t.notes).block), s = summaryByKey(t.meetingKey);
   if (!p.kind && s) {
     p = { kind: 'meeting', head: (s.title || 'פגישה') + ' · ' + (s.date || '') + (s.time ? ' ' + s.time : '') + ' (שעון ניו יורק)', url: s.tldvUrl };
-  } else if (!p.kind && (t.createdBy === 'Dror' || t.createdBy === 'Shachar')) {
+  } else if (!p.kind && isPerson(t.createdBy)) {
     p = { kind: 'manual', head: person(t.createdBy) + ' · ' + String(t.createdAt || '').slice(0, 10) };
   } else if (!p.kind && t.sourceMeetingDate) {
     p = { kind: 'meeting', head: 'פגישה · ' + t.sourceMeetingDate };
@@ -1480,7 +1484,7 @@ function srcBoxHtml(p) {
 function mailSrcHtml(p, title, when, tail, more) {
   var sender = (String(tail).match(/מאת\s+(.+)$/) || [])[1] || '';
   var subj = mailSubject(title);
-  var mine = { Dror: 'dror', Shachar: 'shachar' }[S.me] || '';
+  var mine = { Dror: 'dror', Shachar: 'shachar', Omri: 'omri' }[S.me] || '';
   var inThread = !mine || !p.who || !p.who.length || p.who.indexOf(mine) >= 0;
   var search = safeUrl(p.searchUrl) || (subj ? outlookSearchUrl(subj) : '');
   var dror = safeUrl(p.drorUrl);
@@ -1677,7 +1681,7 @@ function renderAgenda() {
 
 function renderTasks() {
   var all = S.data.tasks, f = S.f;
-  var owners = [['all', 'כולם'], ['me', 'שלי'], ['Dror', 'דרור'], ['Shachar', 'שחר'], ['Both', 'שנינו']];
+  var owners = [['all', 'הכל'], ['me', 'שלי'], ['Dror', 'דרור'], ['Shachar', 'שחר'], ['Omri', 'עמרי'], ['Both', 'כולם']];
   var statuses = [['active', 'פתוחות'], ['in progress', 'בתהליך'], ['done', 'הושלמו'], ['snoozed', '💤 נדחו'], ['all', 'הכל']];
   var countO = function (o) { return all.filter(function (t) { return ownerMatch(t, o) && statusMatch(t, f.status); }).length; };
   var countS = function (s) { return all.filter(function (t) { return ownerMatch(t, f.owner) && statusMatch(t, s); }).length; };
@@ -1685,7 +1689,7 @@ function renderTasks() {
   var od = list.filter(isOverdue).length;
 
   $('#tab-tasks').innerHTML = todayBoardHtml() +
-    '<div class="page-title">✅ משימות' + (od ? ' <span class="chip bad">' + od + ' באיחור</span>' : '') + '</div>' +
+    '<div class="page-title">✅ ' + (f.owner === 'Omri' ? 'המשימות של עמרי' : 'משימות') + (od ? ' <span class="chip bad">' + od + ' באיחור</span>' : '') + '</div>' +
     '<div class="chips">' + owners.map(function (o) {
       if (o[0] === 'me' && !S.me) return '';
       return '<button class="fchip' + (f.owner === o[0] ? ' on' : '') + '" data-act="fOwner" data-v="' + o[0] + '">' + o[1] + '<span class="n">' + countO(o[0]) + '</span></button>';
@@ -1868,7 +1872,8 @@ function openWho() {
   openModal('מי משתמש/ת באפליקציה?',
     '<p class="muted" style="margin-top:0">כדי שנדע מי הוסיף כל משימה ונושא. אפשר להחליף בכל רגע בכפתור למעלה.</p>' +
     '<div class="who-btns"><button type="button" class="btn" data-act="setMe" data-v="Dror"><span style="font-size:1.8rem">👨‍💼</span>דרור</button>' +
-    '<button type="button" class="btn" data-act="setMe" data-v="Shachar"><span style="font-size:1.8rem">🧑‍💻</span>שחר</button></div>',
+    '<button type="button" class="btn" data-act="setMe" data-v="Shachar"><span style="font-size:1.8rem">🧑‍💻</span>שחר</button>' +
+    '<button type="button" class="btn" data-act="setMe" data-v="Omri"><span style="font-size:1.8rem">🧑‍🔧</span>עמרי</button></div>',
     null, { noFooter: true, noClose: true });
 }
 
@@ -2213,7 +2218,7 @@ document.addEventListener('pointercancel', onTodayPointerUp);
 function showKeyPrompt() {
   document.body.innerHTML =
     '<div dir="rtl" style="font-family:system-ui,Arial,sans-serif;max-width:420px;margin:12vh auto;padding:24px;text-align:center">' +
-    '<h2 style="margin:0 0 8px">דרור · שחר · סנכרון יומי</h2>' +
+    '<h2 style="margin:0 0 8px">דרור · שחר · עמרי · סנכרון יומי</h2>' +
     '<p style="color:#555;margin:0 0 18px">פתיחה ראשונה במכשיר הזה: הדביקו את הקישור המלא שקיבלתם (או את מפתח הגישה). אחרי זה המכשיר יזכור אותו.</p>' +
     '<input id="kp" dir="ltr" autocomplete="off" style="width:100%;box-sizing:border-box;padding:12px;font-size:16px;border:1px solid #ccc;border-radius:10px" placeholder="https://…/#…">' +
     '<button id="kb" style="margin-top:12px;width:100%;padding:12px;font-size:16px;border:0;border-radius:10px;background:#4f46e5;color:#fff">כניסה</button>' +
@@ -2238,14 +2243,14 @@ function showKeyPrompt() {
    - the shared current topic in the call = the first open Agenda item for that meeting (Agenda.order, Agenda.status).
      "הבא" marks exactly that item discussed (by id), so two presses, or a press on a stale screen, advance once.
    - updates are plain dated lines in the user part of Tasks.notes / Agenda.details (like the agent's "18.11 בשיחה:" lines):
-       DD.MM HH:mm · דרור|שחר · <kind>[: text]
+       DD.MM HH:mm · דרור|שחר|עמרי · <kind>[: text]
      kinds: עדכון, החלטה, רגע בהקלטה MM:SS, נדחה עד YYYY-MM-DD, להמשך עבודה, סיום הסנכרון והמשך על העסקה
    - personal state (draft text, which topic I am browsing, filters, "עודכנתי" / "הייתי") stays in localStorage.
    Nothing here is a new record type; the hidden ⟦היום⟧ / ⟦נדחה עד⟧ / ⟦מקור⟧ parts of the notes are kept on every write.
    A deleted update stays in that same user-notes field as a hidden line "⟦נמחק⟧ <original line>", via updateTask / updateAgendaItem, so it can be undone. */
 var FIELD_MAX = 5000; // Code.gs str_() limit for notes / details; never let a write cut the source block
 var LIVE_POLL_MS = 10000, IDLE_POLL_MS = REFRESH_MS;
-var UPD_RE = /^(\d{2})\.(\d{2})(?: (\d{2}):(\d{2}))? · (דרור|שחר|אוטומציה) · ([^:]+?)(?:: ([\s\S]*))?$/;
+var UPD_RE = /^(\d{2})\.(\d{2})(?: (\d{2}):(\d{2}))? · (דרור|שחר|עמרי|אוטומציה) · ([^:]+?)(?:: ([\s\S]*))?$/;
 var OLD_RE = /^(\d{2})\.(\d{2}) (בשיחה|בהודעת [^:]{1,24}|בהמשך [^:]{1,40}):\s*(.*)$/;
 var KIND_ICON = { 'עדכון': '✍️', 'החלטה': '✅', 'להמשך עבודה': '⏸', 'סיום הסנכרון והמשך על העסקה': '⏹', 'עודכנתי': '👁' };
 
@@ -2399,7 +2404,7 @@ function taskForAgenda(a) {
   if (/^mail:/.test(x)) return S.data.tasks.filter(function (t) { return t.externalId === x; })[0] || null;
   return null;
 }
-function ownerHe(o) { return o === 'Dror' ? 'דרור' : o === 'Shachar' ? 'שחר' : o === 'Both' ? 'שנינו' : ''; }
+function ownerHe(o) { return o === 'Dror' ? 'דרור' : o === 'Shachar' ? 'שחר' : o === 'Omri' ? 'עמרי' : o === 'Both' ? 'כולם' : ''; }
 function needsMe(t) { return !!t && !!S.me && (t.owner === S.me || t.owner === 'Both'); }
 
 /** Build topics from shared data only, so both devices rank the same way. */
@@ -2419,7 +2424,7 @@ function buildTopics(m) {
     if (lt && T.tasks.indexOf(lt) < 0) T.tasks.push(lt);
     // on the agenda in the order we chose; an item carried over unchanged from before the last sync weighs little
     var fresh = !prev || (a.date && a.date >= prev.date) || String(a.createdAt || '') > cut;
-    var chosen = a.createdBy === 'Dror' || a.createdBy === 'Shachar' || (+a.order > 0 && String(a.updatedAt || '') > cut);
+    var chosen = isPerson(a.createdBy) || (+a.order > 0 && String(a.updatedAt || '') > cut);
     T.score += (fresh || chosen ? 26 : 4) + (chosen ? 14 : 0) + Math.max(0, 6 - i);
     var w = fresh || chosen ? 'בסדר היום' : 'נשאר מסדר יום קודם';
     if (T.why.indexOf(w) < 0) T.why.push(w);
@@ -2440,7 +2445,7 @@ function buildTopics(m) {
     lines.forEach(function (u) { T.changes.push({ u: u, coll: 'tasks', rec: t }); });
     if (lines.length || created) { T.score += 20 + 4 * Math.min(lines.length, 3); if (T.why.indexOf('שינוי מאז השיחה') < 0) T.why.push('שינוי מאז השיחה'); }
     if (due) { T.score += t.dueDate < todayStr() ? (t.dueDate < (prev ? prev.date : todayStr()) ? 2 : 8) : 14; if (T.why.indexOf('מגיע למועד') < 0) T.why.push('מגיע למועד'); }
-    if (t.owner === 'Both' && !t.assignee) { T.score += 6; if (T.why.indexOf('צריך את שנינו') < 0) T.why.push('צריך את שנינו'); }
+    if (t.owner === 'Both' && !t.assignee) { T.score += 6; if (T.why.indexOf('צריך את כולם') < 0) T.why.push('צריך את כולם'); }
   });
   ag.forEach(function (a) {
     recLines('agenda', a).forEach(function (u) {
@@ -2677,7 +2682,7 @@ function postCallHtml(m, title) {
   var tasks = S.data.tasks.filter(function (t) {
     if (m.meetingKey && t.meetingKey === m.meetingKey) return true;
     if (t.meetingKey && segKeys.indexOf(t.meetingKey) >= 0) return true;
-    return !m.meetingKey && (t.createdBy === 'Dror' || t.createdBy === 'Shachar') && String(t.createdAt || '') >= m.date + ' ' + (m.time || '00:00');
+    return !m.meetingKey && isPerson(t.createdBy) && String(t.createdAt || '') >= m.date + ' ' + (m.time || '00:00');
   });
   function list(owner) {
     var l = tasks.filter(function (t) { return t.owner === owner; }).sort(taskSort);
@@ -2696,13 +2701,13 @@ function postCallHtml(m, title) {
   var decHtml = (decisions.length ? decisions.map(function (d) { return '<li dir="auto">' + esc(d) + '</li>'; }).join('')
       : briefDec.length ? briefDec.map(function (d) { return '<li dir="auto">' + esc(d.text) + (d.owner ? ' <span class="chip gray small">' + esc(d.owner) + '</span>' : '') + '</li>'; }).join('') : '') +
     appDecisions.map(function (x) { return '<li dir="auto">' + esc(x.u.text) + ' <span class="muted small">(' + esc(x.u.who) + ' באפליקציה' + (s ? '' : ', ראשוני') + ')</span></li>'; }).join('');
-  var meFirst = S.me === 'Shachar' ? ['Shachar', 'Dror'] : ['Dror', 'Shachar'];
+  var meFirst = S.me === 'Shachar' ? ['Shachar', 'Dror', 'Omri'] : S.me === 'Omri' ? ['Omri', 'Dror', 'Shachar'] : ['Dror', 'Shachar', 'Omri'];
   return '<section class="card post" id="postCall"><div class="card-head"><h2>' + esc(title) + '</h2></div><div class="post-st">' + status + '</div>' +
     (segs.length ? '<div class="muted small">קטעים נוספים של אותו סנכרון: ' + segs.map(function (x) {
       var u = safeUrl(x.tldvUrl); return esc((x.time || '') + ' ' + x.title) + (u ? ' <a href="' + esc(u) + '" target="_blank" rel="noopener">▶ tl;dv</a>' : ''); }).join(' · ') + '</div>' : '') +
     '<div class="brief-h">החלטנו</div>' + (decHtml ? '<ul class="pc">' + decHtml + '</ul>' : '<div class="muted small">עוד לא נרשמו החלטות</div>') +
-    meFirst.map(function (w) { return '<div class="brief-h" id="took-' + w + '">' + (w === 'Dror' ? 'דרור לקח' : 'שחר לקח') + (S.me === w ? ' (אני)' : '') + '</div>' + list(w); }).join('') +
-    (tasks.some(function (t) { return t.owner === 'Both'; }) ? '<div class="brief-h">שנינו</div>' + list('Both') : '') +
+    meFirst.filter(function (w) { return w !== 'Omri' || S.me === 'Omri' || tasks.some(function (t) { return t.owner === 'Omri'; }); }).map(function (w) { return '<div class="brief-h" id="took-' + w + '">' + ({ Dror: 'דרור לקח', Shachar: 'שחר לקח', Omri: 'עמרי לקח' }[w]) + (S.me === w ? ' (אני)' : '') + '</div>' + list(w); }).join('') +
+    (tasks.some(function (t) { return t.owner === 'Both'; }) ? '<div class="brief-h">כולם</div>' + list('Both') : '') +
     (parked.length ? '<div class="brief-h">להמשך עבודה</div><ul class="pc">' + parked.map(function (x) {
       return '<li dir="auto"><b>' + esc(topicOf(x.r.rec.title).name) + ':</b> ' + esc(x.u.text) + ' <span class="muted small">(' + esc(x.u.who) + ' ' + esc(x.u.time) + ')</span></li>'; }).join('') + '</ul>' : '') +
     '</section>';
