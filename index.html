@@ -88,7 +88,7 @@ h4{margin:14px 0 6px;font-size:.85rem;color:var(--muted);font-weight:600}
 .list .item:first-child{border-top:0}
 .item.pending,.pending{opacity:.55}
 .item-body{flex:1;min-width:0;cursor:pointer}
-.item-title{font-weight:600;word-break:break-word}
+.item-title{font-weight:600;word-break:break-word;unicode-bidi:plaintext}
 .item.done .item-title,.item.discussed .item-title{text-decoration:line-through;color:var(--muted)}
 .meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px;font-size:.78rem}
 .item-notes{font-size:.85rem;color:var(--muted);margin-top:4px;white-space:pre-wrap;
@@ -365,8 +365,10 @@ body.dragging-task{overflow:hidden}
 
 .site-map{margin:8px 0 10px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
 .site-map iframe{display:block;width:100%;height:210px;border:0;background:#d7d2c8}
+.site-map-addr{display:block;padding:10px 12px 0;font-weight:700;font-size:.92rem;direction:ltr;unicode-bidi:isolate;text-align:left}
 .site-map-link{display:block;padding:8px 12px;font-size:.82rem;text-align:center}
-.site-map-miss{margin:8px 0}
+.site-map-miss,.site-map-note{margin:8px 0}
+.addr{direction:ltr;unicode-bidi:isolate}
 ul.topics{list-style:none;margin:0;padding:0}
 .topic{border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--card)}
 .topic.on{border-color:var(--pri)}
@@ -471,7 +473,7 @@ if (!window.CSS) window.CSS = {};
 if (!CSS.escape) CSS.escape = function (s) { return String(s).replace(/[^a-zA-Z0-9_-]/g, function (c) { return '\\' + c; }); };
 var TOTAL_SEC = 15 * 60;
 var REFRESH_MS = 60000;
-var BUILD = '2026-12-02.2';
+var BUILD = '2026-12-03.1';
 
 /* BUILD 2026-12-02.2: Omri joins the daily sync. Owner Omri needs the 2026-12-02 Code.gs (OWNERS has Omri); Both now means everyone (כולם). */
 var PEOPLE = { Dror: 'דרור', Shachar: 'שחר', Omri: 'עמרי', Both: 'כולם', Bot: 'אוטומציה' };
@@ -878,8 +880,8 @@ function cornerSecHtml(lines) {
   var html = '', list = [];
   function flush() { if (list.length) { html += '<ul>' + list.join('') + '</ul>'; list = []; } }
   lines.forEach(function (l) {
-    if (/^[-•*]\s+/.test(l)) list.push('<li>' + linkify(esc(l.replace(/^[-•*]\s+/, ''))) + '</li>');
-    else { flush(); html += '<p>' + linkify(esc(l)) + '</p>'; }
+    if (/^[-•*]\s+/.test(l)) list.push('<li>' + linkify(escAddr(l.replace(/^[-•*]\s+/, ''))) + '</li>');
+    else { flush(); html += '<p>' + linkify(escAddr(l)) + '</p>'; }
   });
   flush();
   return html;
@@ -908,7 +910,7 @@ function cornerCard() {
     '<div class="corner-name" dir="auto">' + esc(p.name) + '</div>' +
     (meta ? '<div class="corner-meta">' + esc(meta) + '</div>' : '') +
     (p.f['תקציר'] ? '<div class="corner-gist">' + esc(p.f['תקציר']) + '</div>' : '') +
-    (step ? '<div class="corner-step"><b>👣 צעד ראשון:</b> ' + linkify(esc(step.lines.join(' '))) + '</div>' : '') +
+    (step ? '<div class="corner-step"><b>👣 צעד ראשון:</b> ' + linkify(escAddr(step.lines.join(' '))) + '</div>' : '') +
     (p.f['אנשי קשר'] ? '<details><summary>אנשי קשר</summary><div class="corner-sec"><p>' + esc(p.f['אנשי קשר']) + '</p></div></details>' : '') +
     secs.map(function (x) { return '<details><summary>' + esc(x.t) + '</summary><div class="corner-sec">' + cornerSecHtml(x.lines) + '</div></details>'; }).join('') +
     '<div class="corner-foot">' +
@@ -1075,7 +1077,7 @@ function agendaRow(a, sec, o) {
     '<button class="check' + (discussed ? ' on' : '') + '" data-act="' + (discussed ? 'agendaReopen' : 'agendaDone') +
       '" data-id="' + esc(a.id) + '" aria-label="' + (discussed ? 'החזר לאג׳נדה' : 'סמן כנדון') + '">✓</button>' +
     '<div class="item-body" data-act="agendaEdit" data-id="' + esc(a.id) + '">' +
-      '<div class="item-title">' + esc(a.title) + '</div>' +
+      '<div class="item-title" dir="auto">' + escAddr(a.title) + '</div>' +
       '<div class="meta">' + src +
         (a.from ? '<span class="chip gray">' + esc(a.from) + '</span>' : '') +
         (link ? '<a class="chip" href="' + esc(link) + '" target="_blank" rel="noopener">פתח ↗</a>' : '') + recChip +
@@ -1108,7 +1110,7 @@ function taskRow(t, opts) {
     '<button class="check' + (done ? ' on' : '') + '" data-act="toggleTask" data-id="' + esc(t.id) + '" aria-label="' +
       (done ? 'פתח מחדש' : 'סמן כהושלם') + '">✓</button>' +
     '<div class="item-body" data-act="editTask" data-id="' + esc(t.id) + '">' +
-      '<div class="item-title">' + esc(t.title) + '</div>' +
+      '<div class="item-title" dir="auto">' + escAddr(t.title) + '</div>' +
       '<div class="meta"><span class="chip own-' + esc(t.owner) + '">' + esc(person(t.owner)) + '</span>' +
         (t.dueDate ? '<span class="chip ' + (od ? 'bad' : soon ? 'warn' : 'gray') + '">' + (od ? '⚠ באיחור · ' : '📅 ') + esc(dueLabel(t.dueDate)) + '</span>' : '') +
         (t.status === 'in progress' ? '<span class="chip">⏳ בתהליך</span>' : '') +
@@ -2639,14 +2641,14 @@ function topicRow(T, o) {
     ? ' <button type="button" class="btn ghost sm tl-del" data-act="delNote" data-coll="' + esc(lastColl) + '" data-id="' + esc(lastRec.id) + '" data-line="' + esc(lastU.raw) + '" aria-label="מחיקת ההערה">מחיקה</button>'
     : '';
   var lines = [
-    L.happened ? '<div class="tl"><b>מה קרה:</b> <span dir="auto">' + esc(L.happened) + '</span>' + delBtn + '</div>' : '',
-    L.open ? '<div class="tl"><b>מה פתוח:</b> <span dir="auto">' + esc(L.open) + '</span></div>' : '',
+    L.happened ? '<div class="tl"><b>מה קרה:</b> <span dir="auto">' + escAddr(L.happened) + '</span>' + delBtn + '</div>' : '',
+    L.open ? '<div class="tl"><b>מה פתוח:</b> <span dir="auto">' + escAddr(L.open) + '</span></div>' : '',
     L.next ? '<div class="tl"><b>הצעד הבא:</b> ' + esc(L.next) + '</div>' : ''
   ].join('');
   return '<li class="topic' + (open ? ' on' : '') + (o.live ? ' live' : '') + '" data-key="' + esc(T.key) + '">' +
     '<button type="button" class="topic-h" data-act="topicToggle" data-v="' + esc(T.key) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
-      '<span class="topic-name" dir="auto">' + esc(T.name) + '</span>' +
-      (topicChange(T) && topicChange(T) !== T.name ? '<span class="topic-ch" dir="auto">' + esc(topicChange(T).slice(0, 140)) + '</span>' : '') +
+      '<span class="topic-name" dir="auto">' + escAddr(T.name) + '</span>' +
+      (topicChange(T) && topicChange(T) !== T.name ? '<span class="topic-ch" dir="auto">' + escAddr(topicChange(T).slice(0, 140)) + '</span>' : '') +
       '<span class="topic-why">' + T.why.slice(0, 2).map(function (w) { return '<span class="chip gray small">' + esc(w) + '</span>'; }).join('') + mineChip + '</span>' +
     '</button>' +
     (function () { var c = recChipForTopic(T); return c ? '<div class="topic-rec">' + c + '</div>' : ''; })() +
@@ -2688,7 +2690,7 @@ function postCallHtml(m, title) {
     var l = tasks.filter(function (t) { return t.owner === owner; }).sort(taskSort);
     if (!l.length) return '<div class="muted small">אין</div>';
     return '<ul class="pc">' + l.map(function (t) {
-      return '<li class="' + (t.status === 'done' ? 'done' : '') + '"><span dir="auto">' + esc(cleanTitle(t.title)) + '</span>' +
+      return '<li class="' + (t.status === 'done' ? 'done' : '') + '"><span dir="auto">' + escAddr(cleanTitle(t.title)) + '</span>' +
         (segKeys.indexOf(t.meetingKey) >= 0 ? ' <span class="chip gray small">מקטע ההמשך</span>' : '') +
         (t.assignee ? ' <span class="chip gray small">👤 ' + esc(t.assignee) + '</span>' : '') +
         (t.dueDate ? ' <span class="chip small">מעקב ' + esc(shortDate(t.dueDate)) + '</span>' : '') +
@@ -2742,7 +2744,7 @@ function liveHtml(m) {
     '<div class="muted small" style="margin-top:6px">אפשר גם לסכם בקול כרגיל. מה שנאמר רק בהקלטה יופיע אחרי עיבוד התמלול.</div>' +
     '<details class="live-list"><summary>כל הנושאים בשיחה (' + items.length + ')</summary><ol>' + items.map(function (a) {
       var tk = topicOf(a.title).key;
-      return '<li><button type="button" class="linkish" data-act="liveView" data-v="' + esc(tk) + '" dir="auto">' + esc(cleanTitle(a.title).slice(0, 90)) + '</button></li>';
+      return '<li><button type="button" class="linkish" data-act="liveView" data-v="' + esc(tk) + '" dir="auto">' + escAddr(cleanTitle(a.title).slice(0, 90)) + '</button></li>';
     }).join('') + '</ol></details></section>';
 }
 function renderHome() {
@@ -2818,7 +2820,7 @@ function reconnectHtml(m) {
   var onAgenda = S.data.agenda.some(function (a) { return a.externalId === 'reconnect:' + c.date; });
   return '<div class="reconnect"><div class="brief-h">הזדמנויות לחידוש קשר (לפי בקשה, לא נכנס לבד לסדר היום)</div>' +
     '<div class="corner-name" dir="auto">' + esc(p.name) + '</div>' +
-    (why ? '<div class="tl"><b>למה להעלות:</b> ' + linkify(esc(why)) + '</div>' : '') +
+    (why ? '<div class="tl"><b>למה להעלות:</b> ' + linkify(escAddr(why)) + '</div>' : '') +
     (p.f['תקופה'] ? '<div class="tl"><b>קשר אחרון:</b> ' + esc(p.f['תקופה']) + '</div>' : '') +
     '<div class="topic-acts">' + (onAgenda ? '<span class="chip ok small">✓ בסדר היום</span>' : '<button type="button" class="btn sm" data-act="reconnectAdd" data-id="' + esc(c.id) + '">להעלות לשיחה</button>') +
     '<button type="button" class="btn ghost sm" data-act="reNav" data-dir="-1"' + (i > 0 ? '' : ' disabled') + '>הצעה קודמת</button>' +
@@ -2843,7 +2845,7 @@ function reviewHtml() {
   return '<div class="review"><div class="brief-h">סקירה שבועית: ' + st.length + ' משימות בלי עדכון שבועיים או יותר</div>' +
     '<div class="muted small">ההחלטה שלכם. "העבר לארכיון" מסמן הושלמה ורושם שורה, ואפשר להחזיר.</div>' +
     '<ul class="list">' + st.slice(0, S.reviewLimit || 10).map(function (t) {
-      return '<li class="rv"><div dir="auto">' + esc(cleanTitle(t.title)) + '</div><div class="muted small">' + esc(ownerHe(t.owner)) + (t.assignee ? ' · ' + esc(t.assignee) : '') + ' · עדכון אחרון ' + esc(shortDate(lastTouch(t))) + '</div>' +
+      return '<li class="rv"><div dir="auto">' + escAddr(cleanTitle(t.title)) + '</div><div class="muted small">' + esc(ownerHe(t.owner)) + (t.assignee ? ' · ' + esc(t.assignee) : '') + ' · עדכון אחרון ' + esc(shortDate(lastTouch(t))) + '</div>' +
         '<div class="topic-acts"><button type="button" class="btn ghost sm" data-act="rvKeep" data-id="' + esc(t.id) + '">עדיין רלוונטי</button>' +
         '<button type="button" class="btn ghost sm" data-act="snoozeAsk" data-id="' + esc(t.id) + '">ממתין עד…</button>' +
         '<button type="button" class="btn ghost sm" data-act="rvArchive" data-id="' + esc(t.id) + '">העבר לארכיון</button>' +
@@ -2851,7 +2853,7 @@ function reviewHtml() {
     }).join('') + '</ul>' +
     (st.length > (S.reviewLimit || 10) ? '<button type="button" class="btn ghost block" data-act="rvMore">עוד</button>' : '') +
     (ar.length ? '<details><summary>בארכיון (' + ar.length + ')</summary><ul class="list">' + ar.map(function (t) {
-      return '<li class="rv"><span dir="auto">' + esc(cleanTitle(t.title)) + '</span> <button type="button" class="btn ghost sm" data-act="rvRestore" data-id="' + esc(t.id) + '">החזרה מהארכיון</button></li>';
+      return '<li class="rv"><span dir="auto">' + escAddr(cleanTitle(t.title)) + '</span> <button type="button" class="btn ghost sm" data-act="rvRestore" data-id="' + esc(t.id) + '">החזרה מהארכיון</button></li>';
     }).join('') + '</ul></details>' : '') + '</div>';
 }
 function searchHtml() {
@@ -2862,7 +2864,7 @@ function searchHtml() {
   }
   return '<div class="search"><input data-draft="search:home" value="' + esc(draftVal('search:home')) + '" placeholder="חברה, אתר, החלטה…" data-live="search">' +
     (q.length >= 2 ? '<div class="muted small">' + res.length + ' תוצאות</div><ul class="list">' + res.slice(0, 15).map(function (r) {
-      if (r[0] === 'task') return '<li class="rv"><span class="chip gray small">' + (r[1].status === 'done' ? 'הושלמה / ארכיון' : 'משימה') + '</span> <span dir="auto">' + esc(cleanTitle(r[1].title)) + '</span> <button type="button" class="btn ghost sm" data-act="editTask" data-id="' + esc(r[1].id) + '">פתיחה</button></li>';
+      if (r[0] === 'task') return '<li class="rv"><span class="chip gray small">' + (r[1].status === 'done' ? 'הושלמה / ארכיון' : 'משימה') + '</span> <span dir="auto">' + escAddr(cleanTitle(r[1].title)) + '</span> <button type="button" class="btn ghost sm" data-act="editTask" data-id="' + esc(r[1].id) + '">פתיחה</button></li>';
       var s = r[1], dec = splitLines(s.decisions).filter(function (d) { return d.toLowerCase().indexOf(q) >= 0; })[0];
       return '<li class="rv"><span class="chip gray small">' + esc(shortDate(s.date)) + '</span> <span dir="auto">' + esc(s.title) + '</span>' + (dec ? '<div class="small" dir="auto">החלטה: ' + esc(dec) + '</div>' : '') +
         (safeUrl(s.tldvUrl) ? ' <a class="chip" href="' + esc(safeUrl(s.tldvUrl)) + '" target="_blank" rel="noopener">▶ tl;dv</a>' : '') + '</li>';
@@ -2874,6 +2876,27 @@ function siteStreetRe() {
 }
 function siteDirRe() { return '(?:North|South|East|West|N|S|E|W)\\.?'; }
 function siteNameTokRe() { return "[A-Z][A-Za-z0-9.'\\-]*"; }
+function siteStateRe() {
+  return '(?:A[LKZR]|C[AOT]|D[EC]|F[LM]|G[AU]|HI|I[ADLN]|K[SY]|LA|M[ADEHINOPST]|N[CDEHJMVY]|O[HKR]|P[AR]|RI|S[CD]|T[NX]|UT|V[AIT]|W[AIVY])';
+}
+function siteHeCities() {
+  return {
+    'צפון ברוק': 'Northbrook',
+    'לייק בלאף': 'Lake Bluff',
+    'סקוקי': 'Skokie',
+    'שיקגו הייטס': 'Chicago Heights',
+    'פרנקלין פארק': 'Franklin Park',
+    'מורטון גרוב': 'Morton Grove',
+    'סיסרו': 'Cicero',
+    'אלגין': 'Elgin',
+    'איטסקה': 'Itasca',
+    'ווקיגן': 'Waukegan',
+    'קלינטון': 'Clinton',
+    'האוול': 'Howell',
+    'וינונה': 'Winona',
+    'שיקגו': 'Chicago'
+  };
+}
 function trimSiteAddr(s) {
   s = String(s || '').replace(/\s+/g, ' ').replace(/^[\s.,;\/]+|[\s.,;\/]+$/g, '');
   s = s.replace(/\s+[-]\s+.*$/, '');
@@ -2889,11 +2912,20 @@ function siteAddrKey(s) {
   s = s.replace(/\b(circle)\b/g, 'cir').replace(/\b(place)\b/g, 'pl').replace(/\b(terrace)\b/g, 'ter');
   return s.replace(/[^a-z0-9]+/g, '');
 }
+function siteStemKey(s) {
+  var m = String(s || '').match(/^(\d{1,5})\s+(?:(N|S|E|W|North|South|East|West)\.?\s+)?(.+)/i);
+  if (!m) return siteAddrKey(s);
+  var rest = m[3].toLowerCase().replace(/\./g, '');
+  rest = rest.replace(/,.*$/, '');
+  rest = rest.replace(/\b(st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ct|court|ln|lane|pkwy|parkway|hwy|highway|pl|place|ter|terrace|cir|circle|way)\b.*$/, '');
+  return (m[1] + (m[2] || '') + rest).toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
 function uniqSiteHits(hits) {
   var by = {}, i, h, k, longer, keys, a, b;
   for (i = 0; i < hits.length; i++) {
     h = { kind: hits[i].kind, q: trimSiteAddr(hits[i].q) };
-    if (!h.q || h.q.length < 6) continue;
+    if (hits[i].lat != null) { h.lat = hits[i].lat; h.lng = hits[i].lng; }
+    if (!h.q || (h.kind !== 'coord' && h.q.length < 6)) continue;
     k = siteAddrKey(h.q);
     if (!k) continue;
     if (!by[k] || h.q.length > by[k].q.length) by[k] = h;
@@ -2920,20 +2952,42 @@ function extractSiteCoords(s) {
 }
 function extractSiteAddresses(s) {
   var out = [], str = String(s || ''), re, m;
-  var street = siteStreetRe(), dir = siteDirRe(), tok = siteNameTokRe();
-  re = new RegExp('\\b(\\d{1,5}\\s+(?:' + dir + '\\s+)?(?:(?:\\d{1,4}(?:st|nd|rd|th)?|' + tok + '(?:\\s+' + tok + '){0,3})\\s+)?' + street + '(?:[,\\s]+' + tok + '(?:\\s+' + tok + '){0,3})?)\\b', 'g');
-  while ((m = re.exec(str))) out.push({ kind: 'addr', q: trimSiteAddr(m[1]) });
-  re = new RegExp('\\b(\\d{2,5}\\s+' + dir + '\\s+' + tok + '(?:\\s+' + tok + '){0,2}(?:[,\\s]+' + tok + '(?:\\s+' + tok + '){0,3})?)\\b', 'g');
-  while ((m = re.exec(str))) out.push({ kind: 'addr', q: trimSiteAddr(m[1]) });
+  var street = siteStreetRe(), dir = siteDirRe(), tok = siteNameTokRe(), st = siteStateRe();
+  var tail = '(?:[,\\s]+' + tok + '(?:\\s+' + tok + '){0,3})?(?:[,\\s]+' + st + '(?:\\s+\\d{5}(?:-\\d{4})?)?)?';
+  function pushAddr(mm) {
+    var q = mm[1], after = str.slice(mm.index + mm[0].length);
+    if (/^\s*,\s*[A-Za-z]/.test(after) && !new RegExp('^\\s*,\\s*' + st + '\\b').test(after)) {
+      q = q.replace(/,\s*[^,]+$/, '');
+    }
+    out.push({ kind: 'addr', q: trimSiteAddr(q) });
+  }
+  re = new RegExp('\\b(\\d{1,5}\\s+(?:' + dir + '\\s+)?(?:(?:\\d{1,4}(?:st|nd|rd|th)?|' + tok + '(?:\\s+' + tok + '){0,3})\\s+)?' + street + tail + ')\\b', 'g');
+  while ((m = re.exec(str))) pushAddr(m);
+  re = new RegExp('\\b(\\d{2,5}\\s+' + dir + '\\s+' + tok + '(?:\\s+' + tok + '){0,2}' + tail + ')\\b', 'g');
+  while ((m = re.exec(str))) pushAddr(m);
   return out;
 }
+
+function splitCityState(s) {
+  var m = String(s || '').trim().match(new RegExp('^(.+?)[,\\s]+(' + siteStateRe() + ')$'));
+  if (m) return { city: m[1].trim(), state: m[2] };
+  return { city: String(s || '').trim(), state: '' };
+}
+function formatCityState(s) {
+  var p = splitCityState(s);
+  return p.state ? (p.city + ', ' + p.state) : p.city;
+}
 function isSiteCityPart(s) {
-  s = String(s || '').trim();
-  if (!s || /[&0-9]/.test(s) || s.length > 40) return false;
-  if (/^(BGRE|HRP|LPC|SNL|C&L|LLC|Inc|LP|LLP|Saftgard|Legends|Heidelberg|SunVest|Faropoint)$/i.test(s)) return false;
-  if (/^(Skokie|Elgin|Itasca|McCook|Waukegan|Cicero|Winona|Howell|Haverhill|Rosedale|Wheeling|Niles|Aurora|Oswego|Clinton|Quincy|Midtown)$/i.test(s)) return true;
-  if (/^(Morton Grove|Chicago Heights|Franklin Park|Lake Bluff|Des Plaines|Bedford Park|Glendale Heights|Melrose Park|Schiller Park|La Grange Park|Elk Grove Village)$/i.test(s)) return true;
-  return /^[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2}$/.test(s);
+  var p = splitCityState(s), city = p.city;
+  if (!city || /[&0-9]/.test(city) || city.length > 40) return false;
+  if (/\b(Advisors|Partners|Capital|Realty|Properties|Investment|Energy|LLC|Inc|Group|Holdings|Limited)\b/i.test(city)) return false;
+  if (/^(BGRE|HRP|LPC|SNL|C&L|LLC|Inc|LP|LLP|Saftgard|Legends|Heidelberg|SunVest|Faropoint|Avalon|Lorica|Alterra|Kurv|Hartz)$/i.test(city)) return false;
+  if (/^(Skokie|Elgin|Itasca|McCook|Waukegan|Cicero|Winona|Howell|Haverhill|Rosedale|Wheeling|Niles|Aurora|Oswego|Clinton|Quincy|Midtown|Northbrook|Syracuse)$/i.test(city)) return true;
+  if (/^(Morton Grove|Chicago Heights|Franklin Park|Lake Bluff|Des Plaines|Bedford Park|Glendale Heights|Melrose Park|Schiller Park|La Grange Park|Elk Grove Village|East Syracuse|Park City)$/i.test(city)) return true;
+  return /^[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2}$/.test(city);
+}
+function isOfficeSiteAddr(q) {
+  return /\b(?:suite|ste\.?|floor|fl\.|apt\.?|#\s*\d)\b/i.test(q || '');
 }
 function extractSiteFromName(name) {
   var n = String(name || '').replace(/\s+/g, ' ').trim();
@@ -2945,7 +2999,7 @@ function extractSiteFromName(name) {
     if (p2) cands.push(p2);
   }
   var street = siteStreetRe(), dir = siteDirRe(), tok = siteNameTokRe();
-  var nameStreet = new RegExp('^(?:(?:\\d{1,5}(?:st|nd|rd|th)\\s+)|(?:(?:' + dir + '\\s+)?' + tok + '(?:\\s+' + tok + '){0,3}\\s+))' + street + '(?:\\s*\\([^)]+\\)|[,\\s]+' + tok + '(?:\\s+' + tok + '){0,3})?$');
+  var nameStreet = new RegExp('^(?:\\d{1,5}(?:st|nd|rd|th)\\s+' + street + '|\\d{1,5}\\s+(?:' + dir + '\\s+)?(?:(?:\\d{1,4}(?:st|nd|rd|th)?|' + tok + '(?:\\s+' + tok + '){0,3})\\s+)?' + street + ')(?:\\s*\\([^)]+\\)|[,\\s]+' + tok + '(?:\\s+' + tok + '){0,3})?$');
   var nameNum = new RegExp('^\\d{2,5}\\s+(?:(?:' + dir + '\\s+)?)' + tok + '(?:\\s+' + tok + '){0,4}$');
   function consider(c) {
     var c2, city, q;
@@ -2959,7 +3013,7 @@ function extractSiteFromName(name) {
     }).replace(/\s+/g, ' ').trim();
     if (nameStreet.test(c) || nameStreet.test(c2) || nameNum.test(c) || nameNum.test(c2)) {
       q = c2 || c;
-      if (city && isSiteCityPart(city)) q = trimSiteAddr(c2) + ', ' + city;
+      if (city && isSiteCityPart(city)) q = trimSiteAddr(c2) + ', ' + formatCityState(city);
       hits.push({ kind: 'name', q: trimSiteAddr(q) });
     }
   }
@@ -2967,31 +3021,181 @@ function extractSiteFromName(name) {
   if (parts.length === 2) {
     var a = parts[0].trim(), b = parts[1].trim();
     var a2 = a.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
-    if ((extractSiteAddresses(a).length || nameNum.test(a) || nameNum.test(a2) || nameStreet.test(a) || nameStreet.test(a2)) && isSiteCityPart(b)) {
-      hits.push({ kind: 'name', q: trimSiteAddr(a2 || a) + ', ' + b });
+    var b2 = b.replace(/\s*\(([^)]+)\)\s*/g, ' ').trim();
+    function addrish(x, x2) {
+      return extractSiteAddresses(x).length || nameNum.test(x) || nameNum.test(x2) || nameStreet.test(x) || nameStreet.test(x2);
+    }
+    if (addrish(a, a2) && isSiteCityPart(b2 || b)) {
+      hits.push({ kind: 'name', q: trimSiteAddr(a2 || a) + ', ' + formatCityState(b2 || b) });
+    }
+    if (isSiteCityPart(a2 || a) && addrish(b, b2)) {
+      var addr = (extractSiteAddresses(b2 || b)[0] || extractSiteAddresses(b)[0] || { q: b2 || b }).q;
+      hits.push({ kind: 'name', q: trimSiteAddr(addr) + ', ' + formatCityState(a2 || a) });
     }
   }
   return uniqSiteHits(hits);
 }
-function topicTextHits(T) {
-  var recs = [].concat(T.tasks || [], T.agenda || []), hits = [], i, x, blob;
+function topicBlobs(T) {
+  var recs = [].concat((T && T.tasks) || [], (T && T.agenda) || []), out = [String((T && T.name) || '')], i, x;
   for (i = 0; i < recs.length; i++) {
     x = recs[i];
-    blob = [x.title || '', x.notes || '', x.details || ''].join('\n');
-    hits = hits.concat(extractSiteAddresses(blob));
-    var c = extractSiteCoords(blob);
+    out.push([x.title || '', x.notes || '', x.details || ''].join('\n'));
+  }
+  return out;
+}
+function topicTextHits(T) {
+  var blobs = topicBlobs(T || {}), hits = [], i, c;
+  for (i = 0; i < blobs.length; i++) {
+    hits = hits.concat(extractSiteAddresses(blobs[i]));
+    c = extractSiteCoords(blobs[i]);
     if (c) hits.push(c);
   }
   return uniqSiteHits(hits);
+}
+function addrHasCity(q) {
+  var p = String(q || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+  if (p.length >= 2 && isSiteCityPart(p[p.length - 1] || p[p.length - 2])) return true;
+  return false;
+}
+function betterSiteAddr(a, b) {
+  a = trimSiteAddr(a); b = trimSiteAddr(b);
+  if (!b) return a;
+  if (!a) return b;
+  var as = addrHasCity(a), bs = addrHasCity(b);
+  if (as && !bs) return a;
+  if (bs && !as) return b;
+  return a.length >= b.length ? a : b;
+}
+function mergeSiteStems(hits) {
+  var list = hits || [], stem = {}, out = [], used = {}, i, k, h;
+  for (i = 0; i < list.length; i++) {
+    h = list[i];
+    if (!h || h.kind === 'coord') { out.push(h); continue; }
+    k = siteStemKey(h.q);
+    if (!k || k.length < 5) { out.push(h); continue; }
+    if (!stem[k]) stem[k] = h;
+    else stem[k] = { kind: stem[k].kind, q: betterSiteAddr(stem[k].q, h.q) };
+  }
+  for (i = 0; i < list.length; i++) {
+    h = list[i];
+    if (!h || h.kind === 'coord') continue;
+    k = siteStemKey(h.q);
+    if (k && stem[k]) {
+      if (!used[k]) { out.push(stem[k]); used[k] = true; }
+    }
+  }
+  return out;
+}
+function heCityNear(blob, q) {
+  var he = siteHeCities(), names = Object.keys(he), i, idx, pos, window, found = '';
+  var text = String(blob || ''), key = String(q || '');
+  if (!key) return '';
+  pos = text.toLowerCase().indexOf(key.toLowerCase());
+  if (pos < 0) {
+    var num = key.match(/^\d{2,5}\s+\S+/);
+    pos = num ? text.toLowerCase().indexOf(num[0].toLowerCase()) : -1;
+  }
+  if (pos < 0) return '';
+  window = text.slice(Math.max(0, pos - 40), pos + key.length + 80);
+  for (i = 0; i < names.length; i++) {
+    if (window.indexOf(names[i]) >= 0) {
+      if (names[i] === 'שיקגו' && window.indexOf('שיקגו הייטס') >= 0) continue;
+      found = he[names[i]];
+      if (names[i] !== 'שיקגו') return found;
+    }
+  }
+  return found;
+}
+function enrichBlobs(T, q) {
+  var blobs = topicBlobs(T || {}), stem = siteStemKey(q), recs, i, x, blob, num;
+  if (stem && typeof S !== 'undefined' && S.data) {
+    recs = [].concat(S.data.tasks || [], S.data.agenda || []);
+    num = String(q || '').match(/^\d{1,5}/);
+    for (i = 0; i < recs.length; i++) {
+      x = recs[i];
+      blob = [x.title || '', x.notes || '', x.details || ''].join('\n');
+      if (!blob || (num && blob.indexOf(num[0]) < 0)) continue;
+      if (extractSiteAddresses(blob).some(function (h) { return siteStemKey(h.q) === stem; })) blobs.push(blob);
+    }
+  }
+  return blobs;
+}
+function enrichSiteQuery(q, T) {
+  var core = siteAddrKey(q), best = trimSiteAddr(q), blobs = enrichBlobs(T, q), i, j, hits, h, k, he;
+  if (!core) return best;
+  for (i = 0; i < blobs.length; i++) {
+    hits = extractSiteAddresses(blobs[i]);
+    for (j = 0; j < hits.length; j++) {
+      h = trimSiteAddr(hits[j].q);
+      k = siteAddrKey(h);
+      if (!k) continue;
+      if (k.indexOf(core) === 0 || core.indexOf(k) === 0) best = betterSiteAddr(h, best);
+    }
+    he = heCityNear(blobs[i], best);
+    if (he && !new RegExp('\\b' + he.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(best)) {
+      best = betterSiteAddr(best + ', ' + he, best);
+    }
+  }
+  return trimSiteAddr(best);
+}
+function hitCountInTopic(h, T) {
+  var blobs = topicBlobs(T || {}), i, n = 0;
+  var m = String(h.q || '').match(/^(\d{1,5})\s+(?:[NSEW]\.?\s+)?([A-Za-z]+)/);
+  var re = m ? new RegExp('\\b' + m[1] + '\\s+(?:[NSEW]\\.?\\s+)?' + m[2], 'i') : null;
+  for (i = 0; i < blobs.length; i++) {
+    if (re ? re.test(blobs[i]) : (blobs[i].toLowerCase().indexOf(String(h.q || '').toLowerCase().slice(0, 18)) >= 0)) n++;
+  }
+  return n;
+}
+function isOfficeContext(q, T) {
+  if (isOfficeSiteAddr(q)) return true;
+  var blobs = topicBlobs(T || {}), i, idx, win, needle = String(q || '').toLowerCase();
+  if (!needle) return false;
+  for (i = 0; i < blobs.length; i++) {
+    idx = blobs[i].toLowerCase().indexOf(needle);
+    if (idx < 0) continue;
+    win = blobs[i].slice(Math.max(0, idx - 90), idx + needle.length + 90).toLowerCase();
+    if (/\b(notice (copy )?address|principal office|registered office|mailing address|head office)\b/.test(win)) return true;
+  }
+  return false;
+}
+function hasStreetOrCity(h) {
+  return h.kind === 'coord' || new RegExp('\\b' + siteStreetRe() + '\\b').test(h.q) || addrHasCity(h.q);
+}
+function filterSiteHits(hits, T) {
+  var out = [], i, h, counts = [], max = 0, name = String((T && T.name) || '').toLowerCase(), kept, complete;
+  for (i = 0; i < (hits || []).length; i++) {
+    h = hits[i];
+    if (h.kind !== 'coord' && isOfficeContext(h.q, T)) continue;
+    out.push(h);
+  }
+  if (out.length <= 1) return out;
+  for (i = 0; i < out.length; i++) {
+    counts[i] = hitCountInTopic(out[i], T);
+    if (counts[i] > max) max = counts[i];
+  }
+  if (max >= 2) {
+    kept = [];
+    for (i = 0; i < out.length; i++) {
+      if (counts[i] === max || counts[i] >= 2 || name.indexOf(String(out[i].q).toLowerCase().slice(0, 12)) >= 0) kept.push(out[i]);
+    }
+    if (kept.length) out = kept;
+  }
+  complete = out.filter(hasStreetOrCity);
+  if (complete.length && complete.length < out.length) out = complete;
+  return out;
 }
 function topicLooksLikeSite(T) {
   var n = String((T && T.name) || '');
   if (extractSiteFromName(n).length) return true;
   if (/\d{2,5}\s+[A-Za-z]/.test(n)) return true;
-  if (new RegExp('\\b' + siteStreetRe() + '\\b').test(n)) return true;
-  if (/\b(Skokie|Elgin|Itasca|McCook|Waukegan|Cicero|Winona|Clinton|Lake Bluff|Morton Grove|Chicago Heights|Howell|Franklin Park|Haverhill|Rosedale)\b/i.test(n)) return true;
+  if (new RegExp('\\d.*\\b' + siteStreetRe() + '\\b').test(n)) return true;
+  if (new RegExp('\\b\\d{1,5}(?:st|nd|rd|th)\\s+' + siteStreetRe(), 'i').test(n)) return true;
+  if (/\b(Skokie|Elgin|Itasca|McCook|Waukegan|Cicero|Winona|Clinton|Lake Bluff|Morton Grove|Chicago Heights|Howell|Franklin Park|Haverhill|Rosedale|Northbrook)\b/i.test(n)
+      && !/\b(Advisors|Partners|Capital|Realty|Properties|Investment|Energy)\b/i.test(n)) return true;
   return false;
 }
+
 function pickSiteHit(hits) {
   if (!hits || !hits.length) return null;
   var best = hits[0], i, h, score, bestScore = -1;
@@ -3016,26 +3220,82 @@ function isDealTopic(T) {
   if (n.length > 45) return false;
   return /[A-Za-z]{3,}/.test(n);
 }
-function siteLocation(T) {
+function siteLocations(T) {
   var fromName = extractSiteFromName((T && T.name) || '');
-  if (fromName.length) return pickSiteHit(fromName);
   var recs = topicTextHits(T || {});
-  if (recs.length === 1 && isDealTopic(T)) return recs[0];
-  return null;
+  var hits = uniqSiteHits(fromName.concat(recs)).map(function (h) {
+    if (h.kind === 'coord') return h;
+    return { kind: h.kind, q: enrichSiteQuery(h.q, T) };
+  });
+  hits = filterSiteHits(mergeSiteStems(uniqSiteHits(hits)), T);
+  if (fromName.length) {
+    var cores = {}, i, k, ofName = [];
+    for (i = 0; i < fromName.length; i++) cores[siteAddrKey(fromName[i].q)] = true;
+    for (i = 0; i < hits.length; i++) {
+      k = siteAddrKey(hits[i].q);
+      for (var ck in cores) if (cores.hasOwnProperty(ck) && (k.indexOf(ck) === 0 || ck.indexOf(k) === 0)) { ofName.push(hits[i]); break; }
+    }
+    if (ofName.length) return uniqSiteHits(ofName);
+  }
+  if (hits.length && topicLooksLikeSite(T)) return hits;
+  return [];
+}
+function siteLocation(T) {
+  var locs = siteLocations(T);
+  if (!locs.length) return null;
+  return locs.length === 1 ? locs[0] : pickSiteHit(locs);
+}
+function siteMapEmbedUrl(loc) {
+  var q = loc.kind === 'coord' ? (loc.lat + ',' + loc.lng) : String(loc.q || '');
+  return 'https://www.google.com/maps/embed?origin=mfe&pb=!1m4!2m1!1s' + encodeURIComponent(q).replace(/%20/g, '+') + '!5e1!6i16';
+}
+function siteMapOpenUrl(loc) {
+  if (loc.kind === 'coord') {
+    return 'https://www.google.com/maps/@?api=1&map_action=map&center=' + encodeURIComponent(loc.lat + ',' + loc.lng) + '&basemap=satellite&zoom=17';
+  }
+  return 'https://www.google.com/maps?q=' + encodeURIComponent(loc.q) + '&t=k';
+}
+function oneSiteMap(loc, name) {
+  var label = loc.kind === 'coord' ? (loc.lat + ', ' + loc.lng) : loc.q;
+  return '<div class="site-map">' +
+    '<div class="site-map-addr" dir="ltr">' + esc(label) + '</div>' +
+    '<iframe loading="lazy" src="' + esc(siteMapEmbedUrl(loc)) + '" title="' + esc('מפת לוויין של ' + (label || name)) + '"></iframe>' +
+    '<a class="site-map-link" href="' + esc(siteMapOpenUrl(loc)) + '" target="_blank" rel="noopener">פתיחה ב-Google Maps</a></div>';
 }
 function siteMapBlock(T) {
-  var loc = siteLocation(T), name = (T && T.name) || '', q, embed, open;
-  if (!loc) {
+  var locs = siteLocations(T), name = (T && T.name) || '';
+  if (!locs.length) {
     return topicLooksLikeSite(T) ? '<p class="site-map-miss muted small">אין כתובת או נקודת ציון שמורה לאתר הזה</p>' : '';
   }
-  q = loc.kind === 'coord' ? (loc.lat + ',' + loc.lng) : loc.q;
-  embed = 'https://maps.google.com/maps?q=' + encodeURIComponent(q) + '&t=k&z=16&output=embed';
-  open = loc.kind === 'coord'
-    ? 'https://www.google.com/maps/@?api=1&map_action=map&center=' + encodeURIComponent(loc.lat + ',' + loc.lng) + '&basemap=satellite&zoom=17'
-    : 'https://www.google.com/maps?q=' + encodeURIComponent(loc.q) + '&t=k';
-  return '<div class="site-map"><iframe loading="lazy" referrerpolicy="no-referrer" src="' + esc(embed) + '" title="' + esc('מפת לוויין של ' + name) + '"></iframe>' +
-    '<a class="site-map-link" href="' + esc(open) + '" target="_blank" rel="noopener">פתיחה ב-Google Maps</a></div>';
+  var note = locs.length > 1 ? '<p class="site-map-note muted small">נמצאו כמה כתובות לנושא הזה</p>' : '';
+  return note + locs.slice(0, 3).map(function (loc) { return oneSiteMap(loc, name); }).join('');
 }
+function extractAddrSpans(s) {
+  var str = String(s || ''), hits = extractSiteAddresses(str).concat(extractSiteFromName(str)), m, re, bit;
+  bit = '(?:[A-Z][A-Za-z0-9.\'\\-]{1,}|\\d{1,4}(?:st|nd|rd|th))';
+  re = new RegExp('\\b\\d{1,5}\\s+(?:(?:North|South|East|West|N|S|E|W)\\.?\\s+)?' + bit + '(?:\\s+' + bit + '){0,4}', 'g');
+  while ((m = re.exec(str))) hits.push({ kind: 'addr', q: trimSiteAddr(m[0]) });
+  return uniqSiteHits(hits);
+}
+function escAddr(s) {
+  var raw = String(s == null ? '' : s), escaped = esc(raw), hits = extractAddrSpans(raw), i, h, piece, wrapped, prev;
+  hits.sort(function (a, b) { return b.q.length - a.q.length; });
+  wrapped = {};
+  for (i = 0; i < hits.length; i++) {
+    h = hits[i];
+    if (h.kind === 'coord' || !h.q || h.q.length < 6) continue;
+    piece = esc(h.q);
+    if (!piece || wrapped[piece]) continue;
+    var already = false;
+    for (prev in wrapped) if (wrapped.hasOwnProperty(prev) && prev.indexOf(piece) >= 0) { already = true; break; }
+    if (already) continue;
+    if (escaped.indexOf(piece) < 0) continue;
+    escaped = escaped.split(piece).join('<span class="addr" dir="ltr">' + piece + '</span>');
+    wrapped[piece] = true;
+  }
+  return escaped;
+}
+
 function openTopicModal(T) {
   var recs = T.tasks.map(function (t) { return { coll: 'tasks', rec: t }; }).concat(T.agenda.map(function (a) { return { coll: 'agenda', rec: a }; }));
   // also closed tasks and summaries that mention the name, for whoever missed the call
@@ -3045,7 +3305,7 @@ function openTopicModal(T) {
   var inner = siteMapBlock(T) + recs.map(function (r) {
     var x = r.rec, lines = recLines(r.coll, x).slice(-6).reverse();
     var src = r.coll === 'tasks' ? srcHtml(x) : '';
-    return '<div class="trec"><div><span class="chip gray small">' + (r.coll === 'tasks' ? (x.status === 'done' ? 'משימה שהושלמה' : 'משימה') : 'סדר היום') + '</span> <b dir="auto">' + esc(cleanTitle(x.title)) + '</b></div>' +
+    return '<div class="trec"><div><span class="chip gray small">' + (r.coll === 'tasks' ? (x.status === 'done' ? 'משימה שהושלמה' : 'משימה') : 'סדר היום') + '</span> <b dir="auto">' + escAddr(cleanTitle(x.title)) + '</b></div>' +
       (lines.length ? '<ul class="pc">' + lines.map(function (u) {
         var del = (u.raw && x.id && !isTmp(x.id)) ? ' <button type="button" class="btn ghost sm tl-del" data-act="delNote" data-coll="' + esc(r.coll) + '" data-id="' + esc(x.id) + '" data-line="' + esc(u.raw) + '" aria-label="מחיקת ההערה">מחיקה</button>' : '';
         return '<li dir="auto"><span class="muted small">' + esc(shortDate(u.date) + (u.time ? ' ' + u.time : '') + (u.who ? ' · ' + u.who : '')) + '</span> ' + esc((u.app ? u.kind + (u.text ? ': ' : '') : '') + u.text) + del + '</li>';
