@@ -411,6 +411,9 @@ details.card>summary{cursor:pointer}
   .fab{bottom:24px}
 }
 .home-head.compact{padding:8px 12px}.home-head.compact .hh-row{align-items:center}.live-next{margin:8px 0}
+.live-nav{display:flex;gap:8px;margin:8px 0;align-items:stretch}
+.live-nav .live-prev,.live-nav .live-next{flex:1;margin:0;min-width:0}
+.live-prev{margin:8px 0}
 </style>
 </head>
 <body>
@@ -473,7 +476,7 @@ if (!window.CSS) window.CSS = {};
 if (!CSS.escape) CSS.escape = function (s) { return String(s).replace(/[^a-zA-Z0-9_-]/g, function (c) { return '\\' + c; }); };
 var TOTAL_SEC = 15 * 60;
 var REFRESH_MS = 60000;
-var BUILD = '2026-12-03.1';
+var BUILD = '2026-12-07.1';
 
 /* BUILD 2026-12-02.2: Omri joins the daily sync. Owner Omri needs the 2026-12-02 Code.gs (OWNERS has Omri); Both now means everyone (כולם). */
 var PEOPLE = { Dror: 'דרור', Shachar: 'שחר', Omri: 'עמרי', Both: 'כולם', Bot: 'אוטומציה' };
@@ -2717,7 +2720,9 @@ function postCallHtml(m, title) {
 function liveHtml(m) {
   var items = agendaFor(m), cur = items[0];
   var done = S.data.agenda.filter(function (a) { return a.status === 'discussed' && String(a.updatedAt || '').slice(0, 10) === todayStr() && (!a.date || a.date <= m.date) && !isCorner(a) && !isBrief(a); }).length;
+  var prev = lastDiscussedAgenda(m);
   if (!cur) return '<section class="card live" id="liveCard"><h2>אין עוד נושאים פתוחים</h2><p class="muted">אפשר לסיים את הסנכרון.</p>' +
+    (prev ? '<button type="button" class="btn block live-prev" data-act="livePrev" data-id="' + esc(prev.id) + '">‹ חזרה לנושא הקודם</button>' : '') +
     '<button type="button" class="btn" data-act="liveEnd">סיום הסנכרון</button></section>';
   var topics = buildTopics(m).list;
   var curT = topics.filter(function (T) { return T.agenda.indexOf(cur) >= 0; })[0];
@@ -2733,7 +2738,10 @@ function liveHtml(m) {
     (viewT ? '<div class="back-shared"><span>את/ה מעיין/ת בנושא אחר. הנושא המשותף: <b dir="auto">' + esc(curT.name) + '</b></span>' +
       '<button type="button" class="btn primary sm" data-act="liveBack">חזרה לנושא המשותף</button></div>' : '') +
     '<ul class="topics">' + topicRow(T, { live: true, expanded: true }) + '</ul>' +
-    (viewT ? '' : '<button type="button" class="btn primary block live-next" data-act="liveNext" data-id="' + esc(cur.id) + '">הבא ›</button>') +
+    (viewT ? '' : '<div class="live-nav">' +
+      '<button type="button" class="btn live-prev" data-act="livePrev"' + (prev ? ' data-id="' + esc(prev.id) + '"' : ' disabled') + '>‹ חזרה לנושא הקודם</button>' +
+      '<button type="button" class="btn primary live-next" data-act="liveNext" data-id="' + esc(cur.id) + '">הבא ›</button>' +
+    '</div>') +
     '<div class="live-quick">' +
       '<button type="button" class="btn sm" data-act="quickAsk" data-k="החלטה" data-v="' + esc(T.key) + '">✅ החלטה</button>' +
       '<button type="button" class="btn sm" data-act="quickAsk" data-k="נדחה" data-v="' + esc(T.key) + '">💤 דחייה לתאריך</button>' +
@@ -3355,6 +3363,29 @@ function askQuick(kind, T) {
   });
 }
 var nextLock = {};
+function lastDiscussedAgenda(m) {
+  var best = null, bestAt = '', start = 0, now = Date.now();
+  try { if (m && meetingStartMs(m)) start = meetingStartMs(m) - 300000; } catch (e) {}
+  S.data.agenda.forEach(function (a) {
+    if (a.status !== 'discussed' || isCorner(a) || isBrief(a)) return;
+    if (String(a.updatedAt || '').slice(0, 10) !== todayStr()) return;
+    if (a.date && m && a.date > m.date) return;
+    var at = String(a.updatedAt || '');
+    if (start) {
+      var ms = nyInstant(todayStr(), at.slice(11, 16) || '00:00').getTime() + (+at.slice(17, 19) || 0) * 1000;
+      if (!(ms >= start && ms <= now)) return;
+    }
+    if (at > bestAt) { bestAt = at; best = a; }
+  });
+  return best;
+}
+function unmarkDiscussed(id) {
+  var a = byId('agenda', id);
+  if (!a || a.status !== 'discussed') return false;
+  delete nextLock[id];
+  setAgendaStatus(id, 'open'); // notes/details stay on the row
+  return true;
+}
 function markDiscussed(id) {
   var a = byId('agenda', id);
   if (!a || a.status === 'discussed' || nextLock[id]) return false; // second press on the same topic: no-op
@@ -3420,6 +3451,7 @@ var HOME_ACT = {
   liveBack: function () { S.viewKey = ''; renderHome(); },
   liveView: function (d) { S.viewKey = d.v; renderHome(); },
   liveNext: function (d) { if (markDiscussed(d.id)) { S.viewKey = ''; } else renderHome(); },
+  livePrev: function (d) { if (unmarkDiscussed(d.id)) { S.viewKey = ''; } else renderHome(); },
   liveEnd: function () { S.liveLocal = false; renderHome(); },
   myTasks: function () { var el = document.getElementById('took-' + (S.me || 'Dror')); if (el) el.scrollIntoView({ block: 'center' }); },
   topicToggle: function (d) { S.open[d.v] = !S.open[d.v]; if (S.open[d.v]) { var T = findTopic(d.v); if (T) noteOpened(T.key, T.name, 'v'); } renderHome(); },
