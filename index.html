@@ -411,6 +411,8 @@ details.card>summary{cursor:pointer}
   .fab{bottom:24px}
 }
 .home-head.compact{padding:8px 12px}.home-head.compact .hh-row{align-items:center}.live-next{margin:8px 0}
+.live-over{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--warn-2);border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:.92rem}
+.hh-resume{margin-top:10px}
 .live-nav{display:flex;gap:8px;margin:8px 0;align-items:stretch}
 .live-nav .live-prev,.live-nav .live-next{flex:1;margin:0;min-width:0}
 .live-prev{margin:8px 0}
@@ -420,7 +422,7 @@ details.card>summary{cursor:pointer}
 <header class="top">
   <div class="top-in">
     <span class="sync busy" id="sync" title="מסנכרן…"></span>
-    <div class="brand grow"><b>סנכרון יומי</b><span>דרור · שחר · עמרי · 15 דקות</span></div>
+    <div class="brand grow"><b>סנכרון יומי</b><span>דרור · שחר · עמרי · 45 דקות</span></div>
     <div class="seg" id="who" role="group" aria-label="מי אני">
       <button type="button" data-act="setMe" data-v="Dror">דרור</button>
       <button type="button" data-act="setMe" data-v="Shachar">שחר</button>
@@ -474,9 +476,10 @@ var API_URL = "https://script.google.com/macros/s/AKfycbypWC3zxI6NALV-xX_SbqJMmt
 var TZ = 'America/New_York';
 if (!window.CSS) window.CSS = {};
 if (!CSS.escape) CSS.escape = function (s) { return String(s).replace(/[^a-zA-Z0-9_-]/g, function (c) { return '\\' + c; }); };
-var TOTAL_SEC = 15 * 60;
+var SYNC_MIN = 45; // BUILD 2026-12-18.1: app-level sync length is 45 minutes (the Outlook invite stays as it is)
+var TOTAL_SEC = SYNC_MIN * 60;
 var REFRESH_MS = 60000;
-var BUILD = '2026-12-07.1';
+var BUILD = '2026-12-18.1';
 
 /* BUILD 2026-12-02.2: Omri joins the daily sync. Owner Omri needs the 2026-12-02 Code.gs (OWNERS has Omri); Both now means everyone (כולם). */
 var PEOPLE = { Dror: 'דרור', Shachar: 'שחר', Omri: 'עמרי', Both: 'כולם', Bot: 'אוטומציה' };
@@ -793,7 +796,7 @@ function nextMeeting() {
   }).sort(byDateTime);
   for (var i = 0; i < list.length; i++) {
     var inst = nyInstant(list[i].date, list[i].time || '23:59');
-    var dur = (+list[i].durationMin || 15) + 30;
+    var dur = appDurMin(list[i]) + 30;
     if (inst.getTime() + dur * 60000 > Date.now() || i === list.length - 1) return list[i];
   }
   return null;
@@ -1540,7 +1543,7 @@ function meetingCard(m) {
       '<span class="pill">' + esc(MEETING_STATUS[m.status] || m.status) + '</span></div>' +
     '<div class="meet-when">' + esc(relDay(m.date)) + (m.time ? ' · <span dir="ltr">' + esc(m.time) + '</span>' : '') + '</div>' +
     '<div class="meet-sub">' + (m.time ? 'שעון ניו יורק' + (loc ? ' · <span dir="ltr">' + esc(loc) + '</span> אצלך' : '') : 'שעה טרם נקבעה') +
-      (until ? ' · <b>' + esc(until) + '</b>' : '') + ' · ' + esc(m.durationMin || 15) + ' דק׳</div>' +
+      (until ? ' · <b>' + esc(until) + '</b>' : '') + ' · ' + esc(appDurMin(m)) + ' דק׳</div>' +
     slotHtml +
     '<div class="meet-actions">' +
       (teams ? '<a class="btn primary" href="' + esc(teams) + '" target="_blank" rel="noopener">🎥 הצטרפות ל-Teams</a>' : '') +
@@ -1564,8 +1567,8 @@ function timerCard(m, alloc) {
   var items = t ? t.items : alloc.items, idx = t ? t.idx : -1;
   var finished = !!t && idx >= items.length;
   return '<section class="card" id="timerCard">' +
-    '<div class="card-head"><h2>⏱ טיימר 15 דקות</h2><span class="muted small" id="tmState"></span></div>' +
-    '<div class="tm-main"><div class="tm-total" id="tmTotal">15:00</div><div class="tm-label" id="tmLabel">נותרו לשיחה</div></div>' +
+    '<div class="card-head"><h2>⏱ טיימר 45 דקות</h2><span class="muted small" id="tmState"></span></div>' +
+    '<div class="tm-main"><div class="tm-total" id="tmTotal">45:00</div><div class="tm-label" id="tmLabel">נותרו לשיחה</div></div>' +
     '<div class="bar"><i id="tmTotalBar"></i></div>' +
     '<div class="tm-item" id="tmItemBox"' + (t && !finished ? '' : ' hidden') + '>' +
       '<div class="tm-item-row"><span class="tm-item-title" id="tmItemTitle"></span><span class="tm-item-time" id="tmItem"></span></div>' +
@@ -1587,10 +1590,10 @@ function renderToday() {
   var m = nextMeeting(), items = agendaFor(m), alloc = allocate(items), t = todayStr();
   var over = alloc.total > TOTAL_SEC;
   var agenda = '<section class="card" id="todayAgenda"><div class="card-head"><h2>🗂️ אג׳נדה' + (m ? ' לפגישה' : '') + '</h2>' +
-    '<span class="chip ' + (over ? 'bad' : 'gray') + '">' + Math.round(alloc.total / 60) + ' / 15 דק׳</span></div>' +
+    '<span class="chip ' + (over ? 'bad' : 'gray') + '">' + Math.round(alloc.total / 60) + ' / 45 דק׳</span></div>' +
     (items.length ? '<ul class="list">' + items.map(function (a) { return agendaRow(a, alloc.map[a.id], { showDate: true }); }).join('') + '</ul>'
       : '<div class="empty">אין עדיין נושאים. הוסיפו נושא 👇</div>') +
-    (over ? '<div class="small" style="color:var(--bad);margin-top:6px">הזמן המוקצב חורג מ-15 דקות. קצרו או דחו נושא.</div>' : '') +
+    (over ? '<div class="small" style="color:var(--bad);margin-top:6px">הזמן המוקצב חורג מ-45 דקות. קצרו או דחו נושא.</div>' : '') +
     '<form class="quick" data-form="quickAgenda" autocomplete="off"><input name="title" placeholder="נושא חדש לאג׳נדה…" required maxlength="500">' +
     '<input type="hidden" name="date" value="' + esc(m ? m.date : '') + '"><button class="btn primary sm" type="submit">הוסף</button></form></section>';
 
@@ -1664,7 +1667,7 @@ function renderAgenda() {
     '<section class="card"><form data-form="agendaAdd" autocomplete="off">' +
     '<label class="fld"><span>נושא חדש</span><input name="title" required maxlength="500" placeholder="על מה כדאי לדבר?"></label>' +
     '<div class="row2"><label class="fld"><span>לפגישה בתאריך</span><input type="date" name="date" value="' + esc(d) + '"></label>' +
-    '<label class="fld"><span>דקות (לא חובה)</span><input type="number" name="minutes" min="1" max="15" inputmode="numeric" placeholder="אוטומטי"></label></div>' +
+    '<label class="fld"><span>דקות (לא חובה)</span><input type="number" name="minutes" min="1" max="45" inputmode="numeric" placeholder="אוטומטי"></label></div>' +
     '<details class="more"><summary>+ פרטים וקישור</summary>' +
     '<label class="fld"><span>פרטים</span><textarea name="details" rows="2"></textarea></label>' +
     '<label class="fld"><span>קישור</span><input type="url" name="link" placeholder="https://"></label></details>' +
@@ -1799,7 +1802,7 @@ function tick() {
   if (!el || S.tab !== 'today') return;
   var t = currentTimer(nextMeeting());
   var bar = $('#tmTotalBar'), st = $('#tmState');
-  if (!t) { el.textContent = '15:00'; el.className = 'tm-total'; bar.style.width = '0'; st.textContent = ''; return; }
+  if (!t) { el.textContent = '45:00'; el.className = 'tm-total'; bar.style.width = '0'; st.textContent = ''; return; }
   var e = timerElapsed(t), rem = TOTAL_SEC - e;
   el.textContent = fmtClock(rem);
   el.className = 'tm-total' + (rem < 0 ? ' over' : rem < 120 ? ' warn' : '');
@@ -1928,7 +1931,7 @@ function openAgendaModal(a) {
   var inner =
     '<label class="fld"><span>נושא</span><input name="title" required maxlength="500" value="' + esc(a.title) + '"></label>' +
     '<div class="row2"><label class="fld"><span>תאריך פגישה</span><input type="date" name="date" value="' + esc(a.date || '') + '"></label>' +
-    '<label class="fld"><span>דקות</span><input type="number" name="minutes" min="1" max="15" value="' + esc(a.minutes || '') + '" placeholder="אוטומטי"></label></div>' +
+    '<label class="fld"><span>דקות</span><input type="number" name="minutes" min="1" max="45" value="' + esc(a.minutes || '') + '" placeholder="אוטומטי"></label></div>' +
     '<label class="fld"><span>פרטים</span><textarea name="details" rows="3">' + esc(asp.block ? asp.user : (a.details || '')) + '</textarea></label>' +
     (asp.block && parseSrc(asp.block).kind ? '<div class="fld"><span class="muted small">מקור</span>' + srcBoxHtml((function () { var p = parseSrc(asp.block); if (p.kind === 'email' && !p.drorUrl) p.drorUrl = a.link; return p; })()) + '</div>' : '') +
     '<label class="fld"><span>קישור</span><input type="url" name="link" value="' + esc(a.link || '') + '" placeholder="https://"></label>' +
@@ -1944,12 +1947,12 @@ function openAgendaModal(a) {
 }
 
 function openMeetingModal(m) {
-  var x = m || { date: nextWorkday(todayStr()), time: '', status: 'proposed', durationMin: '15' };
+  var x = m || { date: nextWorkday(todayStr()), time: '', status: 'proposed', durationMin: '45' };
   var inner =
     '<div class="row2"><label class="fld"><span>תאריך</span><input type="date" name="date" required value="' + esc(x.date || '') + '"></label>' +
     '<label class="fld"><span>שעה (ניו יורק)</span><input type="time" name="time" value="' + esc(x.time || '') + '"></label></div>' +
     '<div class="row2"><label class="fld"><span>סטטוס</span><select name="status">' + opt(MEETING_STATUS, x.status || 'proposed') + '</select></label>' +
-    '<label class="fld"><span>משך (דק׳)</span><input type="number" name="durationMin" min="5" max="120" value="' + esc(x.durationMin || '15') + '"></label></div>' +
+    '<label class="fld"><span>משך (דק׳)</span><input type="number" name="durationMin" min="5" max="120" value="' + esc(x.durationMin || '45') + '"></label></div>' +
     '<label class="fld"><span>קישור Teams</span><input type="url" name="teamsLink" value="' + esc(x.teamsLink || '') + '" placeholder="https://teams.microsoft.com/…"></label>' +
     '<label class="fld"><span>חלופות זמנים (מופרדות ב-|)</span><input name="slotOptions" value="' + esc(x.slotOptions || '') + '" placeholder="10:00 | 13:30 | 16:00" dir="ltr"></label>' +
     '<label class="fld"><span>קישור tl;dv</span><input type="url" name="tldvLink" value="' + esc(x.tldvLink || '') + '"></label>' +
@@ -2303,7 +2306,7 @@ var OPEN_MARK = '⟦נפתח⟧';
 var OPEN_RE = /^⟦נפתח⟧\s+(\d+)\s+([cv])\s+(.+?)\|/;
 function splitOpened(notes) {
   var user = [], marks = [];
-  String(notes || '').split('\n').forEach(function (l) { if (l.indexOf(OPEN_MARK) === 0) marks.push(l.trim()); else user.push(l); });
+  String(notes || '').split('\n').forEach(function (l) { if (l.indexOf(OPEN_MARK) === 0 || l.indexOf(CONT_MARK) === 0) marks.push(l.trim()); else user.push(l); });
   return { user: user.join('\n').replace(/^\s+|\s+$/g, ''), marks: marks };
 }
 function joinOpened(user, marks) { return [String(user || '').replace(/\s+$/, '')].concat(marks || []).filter(Boolean).join('\n'); }
@@ -2350,7 +2353,47 @@ function homeMeeting() {
   return nextMeeting();
 }
 function meetingStartMs(m) { return m && m.time ? nyInstant(m.date, m.time).getTime() : 0; }
-function meetingEndMs(m) { return meetingStartMs(m) + (+m.durationMin || 15) * 60000; }
+/** BUILD 2026-12-18.1: the app treats the sync as 45 minutes (app level only; a shorter row value such as the 15 minute invite is not used). */
+function appDurMin(m) { var d = m ? +m.durationMin || 0 : 0; return d > SYNC_MIN ? d : SYNC_MIN; }
+function meetingEndMs(m) { return meetingStartMs(m) + appDurMin(m) * 60000 + contExtraMin(m) * 60000; }
+/* ---------- continue / resume a sync (BUILD 2026-12-18.1) ----------
+   Shared state, no backend change: hidden lines in the existing Meetings.notes of today's row, kept next to the ⟦נפתח⟧ marks:
+     ⟦המשך סנכרון⟧ <epoch seconds> <extra minutes added to the app end time> <resume|extend>
+   "resume" = someone pressed "המשך סנכרון" after the sync was ended (סיום הסנכרון line, meeting done, or time over).
+   "extend" = someone pressed "המשך סנכרון (+15 דק׳)" after the 45 minutes ran out.
+   A local early close ("סיום הסנכרון" on the no-more-topics card) is kept per device in localStorage sync.left.<meeting id>. */
+var CONT_MARK = '⟦המשך סנכרון⟧';
+var CONT_RE = /^⟦המשך סנכרון⟧\s+(\d+)\s+(\d+)\s+(resume|extend)/;
+function contMarks(m) {
+  var out = [];
+  if (!m) return out;
+  String(m.notes || '').split('\n').forEach(function (l) { var x = l.trim().match(CONT_RE); if (x) out.push({ at: +x[1] * 1000, extra: +x[2] || 0, kind: x[3] }); });
+  return out;
+}
+function contExtraMin(m) { return contMarks(m).reduce(function (s, x) { return s + x.extra; }, 0); }
+function lastCont(m, kind) { var l = contMarks(m).filter(function (x) { return !kind || x.kind === kind; }); return l.length ? l[l.length - 1] : null; }
+function stampMs(u, m) { return nyInstant(u.date, u.time || '00:00').getTime(); }
+/** The sync was ended explicitly: a "סיום הסנכרון" line or the row marked done, unless a later "resume" mark reopened it. */
+function syncEndedExplicit(m) {
+  if (!m || m.date !== todayStr()) return false;
+  var r = lastCont(m, 'resume');
+  var end = syncEndLine(m);
+  if (end && !(r && r.at >= stampMs(end, m) - 59000)) return true;
+  if (m.status === 'done') return true;
+  return false;
+}
+/** A "resume" mark keeps today's sync open after its time window, until it is ended again (a later end line or the row done). */
+function resumedOpen(m) {
+  var r = lastCont(m, 'resume');
+  if (!r || m.status === 'done') return false;
+  var end = syncEndLine(m);
+  if (end && stampMs(end, m) > r.at + 59000) return false;
+  return true;
+}
+function leftKey(m) { return 'sync.left.' + (m ? m.id : ''); }
+function leftLocally(m) { return !!(m && lsGet(leftKey(m), false)); }
+function timeOver(m) { return !!(m && m.time) && Date.now() > meetingEndMs(m); }
+
 function previousSync(m) {
   var lim = m && m.time ? meetingStartMs(m) : Date.now();
   return S.data.meetings.filter(function (x) {
@@ -2367,9 +2410,12 @@ function syncEndLine(m) {
 function phaseOf(m) {
   if (!m || !m.time || m.status === 'proposed') return 'before';
   var now = Date.now(), st = meetingStartMs(m), en = meetingEndMs(m);
-  if (m.date === todayStr() && (m.status === 'done' || syncEndLine(m))) return 'after';
+  if (m.date === todayStr() && syncEndedExplicit(m)) return 'after';
   if (now < st - 5 * 60000) return 'before';
+  // time over does not end a sync that was started and not ended explicitly (until 3 hours after the start); the live card offers +15
   if (now <= en + 10 * 60000) return 'during';
+  if (m.date === todayStr() && syncStarted(m) && now <= st + 180 * 60000) return 'during';
+  if (m.date === todayStr() && resumedOpen(m)) return 'during';
   return m.date === todayStr() ? 'after' : 'before';
 }
 /** Someone already started this sync: an agenda item for it was discussed or reordered since 30 min before the start. */
@@ -2715,15 +2761,20 @@ function postCallHtml(m, title) {
     (tasks.some(function (t) { return t.owner === 'Both'; }) ? '<div class="brief-h">כולם</div>' + list('Both') : '') +
     (parked.length ? '<div class="brief-h">להמשך עבודה</div><ul class="pc">' + parked.map(function (x) {
       return '<li dir="auto"><b>' + esc(topicOf(x.r.rec.title).name) + ':</b> ' + esc(x.u.text) + ' <span class="muted small">(' + esc(x.u.who) + ' ' + esc(x.u.time) + ')</span></li>'; }).join('') + '</ul>' : '') +
+    (homeMeeting() && homeMeeting().date === todayStr() && phaseOf(homeMeeting()) === 'after' ? '<button type="button" class="btn primary block hh-resume" data-act="syncResume">▶ המשך סנכרון</button>' : '') +
     '</section>';
 }
+function liveRemText(rem) { return rem >= 0 ? 'נותרו ' + rem + ' דק׳' : 'חריגה של ' + (-rem) + ' דק׳'; }
 function liveHtml(m) {
   var items = agendaFor(m), cur = items[0];
   var done = S.data.agenda.filter(function (a) { return a.status === 'discussed' && String(a.updatedAt || '').slice(0, 10) === todayStr() && (!a.date || a.date <= m.date) && !isCorner(a) && !isBrief(a); }).length;
   var prev = lastDiscussedAgenda(m);
-  if (!cur) return '<section class="card live" id="liveCard"><h2>אין עוד נושאים פתוחים</h2><p class="muted">אפשר לסיים את הסנכרון.</p>' +
+  var overHtml = timeOver(m) ? '<div class="live-over"><span>⏱ הזמן שהוקצב לסנכרון (' + appDurMin(m) + ' דק׳' + (contExtraMin(m) ? ' + ' + contExtraMin(m) + ' דק׳' : '') + ') נגמר. אפשר להמשיך כרגיל.</span>' +
+    '<button type="button" class="btn primary sm" data-act="syncExtend">המשך סנכרון (+15 דק׳)</button></div>' : '';
+  if (!cur) return '<section class="card live" id="liveCard">' + overHtml + '<h2>אין עוד נושאים פתוחים</h2><p class="muted">אפשר לסיים את הסנכרון.</p>' +
     (prev ? '<button type="button" class="btn block live-prev" data-act="livePrev" data-id="' + esc(prev.id) + '">‹ חזרה לנושא הקודם</button>' : '') +
-    '<button type="button" class="btn" data-act="liveEnd">סיום הסנכרון</button></section>';
+      '<div class="live-nav"><button type="button" class="btn" data-act="liveEnd">סיום הסנכרון</button>' +
+      '<button type="button" class="btn primary" data-act="syncResume">המשך סנכרון</button></div></section>';
   var topics = buildTopics(m).list;
   var curT = topics.filter(function (T) { return T.agenda.indexOf(cur) >= 0; })[0];
   var viewT = S.viewKey ? topics.filter(function (T) { return T.key === S.viewKey; })[0] : null;
@@ -2731,9 +2782,9 @@ function liveHtml(m) {
   var T = viewT || curT;
   S.open[T.key] = true;
   var rem = Math.round((meetingEndMs(m) - Date.now()) / 60000);
-  return '<section class="card live" id="liveCard">' +
+  return '<section class="card live" id="liveCard">' + overHtml +
     '<div class="live-meta"><span>נושא ' + (done + 1) + ' מתוך ' + (done + items.length) + '</span>' +
-      '<span id="liveRem" class="' + (rem < 3 ? 'warn' : '') + '">' + (rem >= 0 ? 'נותרו ' + rem + ' דק׳ לפי הזימון' : 'חריגה של ' + (-rem) + ' דק׳') + '</span>' +
+      '<span id="liveRem" class="' + (rem < 3 ? 'warn' : '') + '">' + liveRemText(rem) + '</span>' +
       '<span class="muted" id="liveSync">' + esc(syncAgo()) + '</span></div>' +
     (viewT ? '<div class="back-shared"><span>את/ה מעיין/ת בנושא אחר. הנושא המשותף: <b dir="auto">' + esc(curT.name) + '</b></span>' +
       '<button type="button" class="btn primary sm" data-act="liveBack">חזרה לנושא המשותף</button></div>' : '') +
@@ -2765,7 +2816,9 @@ function renderHome() {
   if (ph === 'before' && (!m || m.date !== todayStr())) primary = ['liveStart', 'מתחילים מהנושא הראשון'];
   if (ph === 'after') S.liveLocal = false;
   var att = m ? S.attended[m.id] : '';
-  var live = (ph === 'during' && started) || S.liveLocal;
+  var left = !!m && m.date === todayStr() && leftLocally(m);
+  var live = ((ph === 'during' && started) || S.liveLocal) && !left;
+  var canResume = !!m && m.date === todayStr() && !live && (ph === 'after' || (left && ph === 'during'));
   var head = live ? '<section class="card home-head compact" id="homeHead"><div class="hh-row"><div class="grow"><span class="muted small">הסנכרון עכשיו · </span><b>' + esc(when) + '</b>' +
       (ob.waiting ? ' <span class="chip warn small">' + ob.waiting + ' ממתינים לשמירה</span>' : '') +
       (ob.errors ? ' <span class="chip bad small">' + ob.errors + ' לא נשמרו</span> <button type="button" class="btn ghost sm" data-act="obRetryAll">נסו שוב</button>' : '') + '</div>' +
@@ -2780,11 +2833,13 @@ function renderHome() {
       (ob.waiting ? ' · <span class="chip warn small">' + ob.waiting + ' ממתינים לשמירה</span>' : '') +
       (ob.errors ? ' · <span class="chip bad small">' + ob.errors + ' לא נשמרו</span> <button type="button" class="btn ghost sm" data-act="obRetryAll">נסו שוב</button>' : '') +
       ' · <button type="button" class="linkish" data-act="copyLink">קישור קבוע לסביבת העבודה</button></div>' +
+    (canResume ? '<button type="button" class="btn block hh-resume" data-act="syncResume">▶ המשך סנכרון</button><div class="muted small" style="margin-top:4px">הסנכרון נגמר לפני שסיימתם? ממשיכים מהנושא הפתוח הבא, ומה שכבר סומן נשמר.</div>' : '') +
     (ph === 'after' && m ? '<div class="hh-att">' + (att ? '<span class="chip ok small">סימנת: ' + esc(att) + '</span>' :
       '<button type="button" class="btn ghost sm" data-act="attend" data-v="הייתי">הייתי בשיחה</button><button type="button" class="btn ghost sm" data-act="attend" data-v="עודכנתי">לא הייתי, עודכנתי</button>') + '</div>' : '') +
     '</section>';
   var body = '';
   if (live) body += liveHtml(m);
+  if (canResume && ph !== 'after') body += '<section class="card" id="leftCard"><div class="card-head"><h2>הסנכרון נסגר במכשיר הזה</h2></div><button type="button" class="btn primary block" data-act="syncResume">▶ המשך סנכרון</button></section>';
   if (ph === 'after') body += postCallHtml(m, syncEndLine(m) ? 'סיכום הסנכרון (הסנכרון הסתיים, ההמשך על העסקה)' : 'סיכום השיחה');
   if (!live) {
     var tops = pt.top;
@@ -3439,20 +3494,46 @@ function homeTick() {
   var s = $('#homeSync'); if (s) s.textContent = syncAgo();
   var l = $('#liveSync'); if (l) l.textContent = syncAgo();
   var r = $('#liveRem'), m = homeMeeting();
-  if (r && m) { var rem = Math.round((meetingEndMs(m) - Date.now()) / 60000); r.textContent = rem >= 0 ? 'נותרו ' + rem + ' דק׳ לפי הזימון' : 'חריגה של ' + (-rem) + ' דק׳'; }
+  if (r && m) { var rem = Math.round((meetingEndMs(m) - Date.now()) / 60000); r.textContent = liveRemText(rem); }
   var ph = phaseOf(m);
   if (S.tab === 'home' && S.lastPhase && S.lastPhase !== ph) renderHome();
   S.lastPhase = ph;
 }
 
 var HOME_ACT = {
-  liveStart: function () { startSync(); window.scrollTo(0, 0); },
-  liveGo: function () { S.liveLocal = true; S.viewKey = ''; renderHome(); var c = $('#liveCard'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'start' }); },
+  liveStart: function () { lsSet(leftKey(homeMeeting()), false); startSync(); window.scrollTo(0, 0); },
+  liveGo: function () { S.liveLocal = true; lsSet(leftKey(homeMeeting()), false); S.viewKey = ''; renderHome(); var c = $('#liveCard'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'start' }); },
   liveBack: function () { S.viewKey = ''; renderHome(); },
   liveView: function (d) { S.viewKey = d.v; renderHome(); },
   liveNext: function (d) { if (markDiscussed(d.id)) { S.viewKey = ''; } else renderHome(); },
   livePrev: function (d) { if (unmarkDiscussed(d.id)) { S.viewKey = ''; } else renderHome(); },
-  liveEnd: function () { S.liveLocal = false; renderHome(); },
+  liveEnd: function () { var m = homeMeeting(); S.liveLocal = false; if (m) lsSet(leftKey(m), true); renderHome(); window.scrollTo(0, 0); },
+  syncResume: function () {
+    var m = homeMeeting();
+    S.liveLocal = true; S.viewKey = '';
+    if (m) lsSet(leftKey(m), false);
+    renderAll(); window.scrollTo(0, 0);
+    if (!m || !m.id || isTmp(m.id)) return;
+    var ended = syncEndedExplicit(m);
+    var wasDone = m.status === 'done';
+    if (!ended && !wasDone && phaseOf(m) === 'during') { toast('ממשיכים בסנכרון'); return; }
+    var fresh = byId('meetings', m.id) || m;
+    var notes = String(fresh.notes || '').replace(/\s+$/, '') + '\n' + CONT_MARK + ' ' + Math.round(Date.now() / 1000) + ' 0 resume';
+    var payload = { id: m.id, notes: notes };
+    if (wasDone) payload.status = 'confirmed';
+    mutate('meetings', function () { var r = byId('meetings', m.id); if (r) { r.notes = notes; if (wasDone) r.status = 'confirmed'; } },
+      'upsertMeeting', payload, { failMsg: 'המשך הסנכרון לא נשמר לכולם' });
+    toast('ממשיכים בסנכרון מהנושא הפתוח הבא');
+  },
+  syncExtend: function () {
+    var m = homeMeeting();
+    if (!m || !m.id || isTmp(m.id)) return;
+    var fresh = byId('meetings', m.id) || m;
+    var notes = String(fresh.notes || '').replace(/\s+$/, '') + '\n' + CONT_MARK + ' ' + Math.round(Date.now() / 1000) + ' 15 extend';
+    mutate('meetings', function () { var r = byId('meetings', m.id); if (r) r.notes = notes; },
+      'upsertMeeting', { id: m.id, notes: notes }, { failMsg: 'הארכת הסנכרון לא נשמרה' });
+    toast('הסנכרון הוארך ב-15 דקות');
+  },
   myTasks: function () { var el = document.getElementById('took-' + (S.me || 'Dror')); if (el) el.scrollIntoView({ block: 'center' }); },
   topicToggle: function (d) { S.open[d.v] = !S.open[d.v]; if (S.open[d.v]) { var T = findTopic(d.v); if (T) noteOpened(T.key, T.name, 'v'); } renderHome(); },
   srcToggle: function (d) { S.open['src:' + d.v] = !S.open['src:' + d.v]; renderHome(); },
